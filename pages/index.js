@@ -966,7 +966,7 @@ export default function Home({ dashboard, sessionExpiresAt = null }) {
           className="actionButton actionButton--button actionButton--active"
           aria-current="page"
         >
-          {slate.status === "offseason" ? "Offseason" : "Today's Games"}
+          Today&apos;s Games
         </button>
         <button
           type="button"

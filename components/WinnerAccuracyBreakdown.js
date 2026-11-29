@@ -1,4 +1,5 @@
 import { useState } from "react"
+import { displayMlbTeamName } from "../lib/teamNames"
 
 const count = new Intl.NumberFormat("en-US")
 const percent = new Intl.NumberFormat("en-US", { style: "percent", maximumFractionDigits: 1 })
@@ -35,10 +36,23 @@ const views = {
   }
 }
 
+function combineTeamRows(rows) {
+  const teams = new Map()
+  for (const row of rows) {
+    const key = displayMlbTeamName(row.key)
+    const totals = teams.get(key) ?? { key, scored: 0, correct: 0 }
+    totals.scored += row.scored
+    totals.correct += row.correct
+    teams.set(key, totals)
+  }
+  return [...teams.values()].sort((a, b) => a.key.localeCompare(b.key))
+}
+
 export default function WinnerAccuracyBreakdown({ breakdowns }) {
   const [view, setView] = useState("month")
   const { label, description, format } = views[view]
-  const rows = breakdowns?.[view] ?? []
+  const savedRows = breakdowns?.[view] ?? []
+  const rows = view === "team" ? combineTeamRows(savedRows) : savedRows
 
   return (
     <section className="breakdown" aria-labelledby="accuracy-breakdown-title">

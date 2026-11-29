@@ -1,4 +1,5 @@
 // Data contract reference: see docs/data-contracts.md for canonical Game, OddsRecord, Prediction, Edge, and matchKey shapes.
+import { displayMlbTeamName } from "../../lib/teamNames.js"
 import { redis } from "../../lib/upstash.js"
 import { requireOperationalRouteAccess } from "../../lib/apiSecurity.js"
 import { sendRouteError } from "../../lib/apiErrors.js"
@@ -230,7 +231,7 @@ export async function evaluateArchivedPredictions({ dates, dateFrom, dateTo, per
     for (const { correct, prediction, predictedWinner, result } of evaluation.matchedRecords) {
       const probability = prediction[`${predictedWinner}WinProbability`]
       const confidenceBucket = CONFIDENCE_BUCKETS.findLast(min => probability >= min / 100)
-      const pickedTeam = result[`${predictedWinner}Team`] || "Unknown team"
+      const pickedTeam = displayMlbTeamName(result[`${predictedWinner}Team`]) || "Unknown team"
 
       aggregate.correctPredictions += Number(correct)
       addScoredPick(byMonth, dateKey.slice(0, 7), correct)

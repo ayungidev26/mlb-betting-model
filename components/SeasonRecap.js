@@ -1,4 +1,5 @@
 import Link from "next/link"
+import { displayMlbTeamName } from "../lib/teamNames"
 import WinnerAccuracyBreakdown from "./WinnerAccuracyBreakdown"
 
 export function formatSeasonDate(dateKey) {
@@ -22,8 +23,13 @@ export default function SeasonRecap({ season, closeout, compact = false }) {
     && Number.isInteger(gamesMatchedToFinal) && gamesMatchedToFinal >= 0 && gamesMatchedToFinal <= gamesPredicted
   const hasAccuracy = hasArchiveCounts && gamesMatchedToFinal > 0 && Number.isFinite(accuracy)
     && accuracy >= 0 && accuracy <= 1
-  const standings = Object.entries(closeout?.ratings ?? {})
-    .filter(([, rating]) => Number.isFinite(rating))
+  const ratingsByTeam = new Map()
+  for (const [name, rating] of Object.entries(closeout?.ratings ?? {})) {
+    if (!Number.isFinite(rating)) continue
+    const team = displayMlbTeamName(name)
+    if (name === team || !ratingsByTeam.has(team)) ratingsByTeam.set(team, rating)
+  }
+  const standings = [...ratingsByTeam]
     .sort(([teamA, ratingA], [teamB, ratingB]) => ratingB - ratingA || teamA.localeCompare(teamB, "en-US"))
   const recapHref = `/stats?season=${season}&view=recap`
 
