@@ -75,7 +75,7 @@ async function fetchTeamPitchingStats(season) {
     async team => {
       try {
         const statsUrl =
-          `https://statsapi.mlb.com/api/v1/teams/${team.id}/stats?stats=season&group=pitching&season=${season}`
+          `https://statsapi.mlb.com/api/v1/teams/${team.id}/stats?stats=season&group=pitching&season=${season}&gameType=R`
 
         const statsData = await fetchJsonWithRetry(statsUrl)
         const stat = statsData.stats?.[0]?.splits?.[0]?.stat
@@ -104,7 +104,7 @@ async function fetchAllPitchingStatSplits(season) {
 
   while (true) {
     const statsUrl =
-      `https://statsapi.mlb.com/api/v1/stats?stats=season&group=pitching&season=${season}&sportIds=1&playerPool=ALL&limit=${PITCHER_PAGE_LIMIT}&offset=${offset}`
+      `https://statsapi.mlb.com/api/v1/stats?stats=season&group=pitching&season=${season}&gameType=R&sportIds=1&playerPool=ALL&limit=${PITCHER_PAGE_LIMIT}&offset=${offset}`
 
     const statsData = await fetchJsonWithRetry(statsUrl)
     const pageSplits = statsData.stats?.[0]?.splits || []
