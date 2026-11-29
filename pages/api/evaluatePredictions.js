@@ -3,7 +3,9 @@ import { redis } from "../../lib/upstash.js"
 import { requireOperationalRouteAccess } from "../../lib/apiSecurity.js"
 import { sendRouteError } from "../../lib/apiErrors.js"
 import { historicalDate, prepareHistoricalEvaluation } from "../../lib/historicalGames.js"
-import { evaluatePredictions, expandDateRangeInclusive } from "../../lib/evaluation.js"
+import { buildMlbGameIdentity } from "../../lib/gameIdentity.js"
+import { loadSeasonScoringEligibility } from "../../lib/seasonScoringEligibility.js"
+import { evaluatePredictions, expandDateRangeInclusive, inferPredictedWinner } from "../../lib/evaluation.js"
 
 function parsePersist(rawPersist) {
   if (rawPersist === undefined || rawPersist === null) {
@@ -149,14 +151,14 @@ export default async function handler(req, res) {
       })
     }
 
-    const result = await evaluateArchivedPredictions({ ...parsedDateRange, persist: parsedPersist.value })
+    const result = await evaluateArchivedPredictions({ ...parsedDateRange, persist: parsedPersist.value, seasonScoring: req.body?.seasonScoring === true })
     return res.status(200).json(result)
   } catch (error) {
     return sendRouteError(res, "evaluatePredictions", error)
   }
 }
 
-export async function evaluateArchivedPredictions({ dates, dateFrom, dateTo, persist }) {
+export async function evaluateArchivedPredictions({ dates, dateFrom, dateTo, persist, seasonScoring = false }) {
   const seasonSet = new Set(dates.map(getSeasonFromDate))
   const historicalBySeason = new Map()
 
@@ -164,6 +166,18 @@ export async function evaluateArchivedPredictions({ dates, dateFrom, dateTo, per
     const seasonGames = await redis.get(`mlb:games:historical:${season}`)
     historicalBySeason.set(season, Array.isArray(seasonGames) ? seasonGames : [])
   }
+
+  const exclusionReason = seasonScoring ? await loadSeasonScoringEligibility({ dateFrom, dateTo }) : null
+  const finalsById = new Map()
+  if (seasonScoring) {
+    for (const finals of historicalBySeason.values()) {
+      for (const final of finals) {
+        const id = buildMlbGameIdentity(final.gamePk)
+        if (id) finalsById.set(id, final)
+      }
+    }
+  }
+  const excludedPicks = {}
 
   const aggregate = {
     gamesPredicted: 0,
@@ -198,7 +212,15 @@ export async function evaluateArchivedPredictions({ dates, dateFrom, dateTo, per
       .filter((game) => historicalDate(game) === dateKey)
 
     const predictions = archivedPredictions.get(dateKey)
-    const inputs = prepareHistoricalEvaluation(Array.isArray(predictions) ? predictions : [], dateResults)
+    const eligiblePredictions = (Array.isArray(predictions) ? predictions : []).filter(prediction => {
+      const reason = exclusionReason?.(prediction, dateKey, finalsById)
+      if (!reason) return true
+      if (inferPredictedWinner(prediction.homeWinProbability, prediction.awayWinProbability).winner) {
+        excludedPicks[reason] = (excludedPicks[reason] || 0) + 1
+      }
+      return false
+    })
+    const inputs = prepareHistoricalEvaluation(eligiblePredictions, dateResults)
 
     const evaluation = evaluatePredictions(inputs.predictions, inputs.finals)
     const unmatchedStats = summarizeUnmatched(evaluation.unmatchedRecords)
@@ -252,6 +274,7 @@ export async function evaluateArchivedPredictions({ dates, dateFrom, dateTo, per
       gamesPredicted: aggregate.gamesPredicted,
       gamesMatchedToFinal,
       correctPredictions: aggregate.correctPredictions,
+      ...(seasonScoring && { excludedPicks }),
       breakdowns: {
         month: summarizeGroups(byMonth),
         confidence: summarizeGroups(byConfidence, CONFIDENCE_BUCKETS),

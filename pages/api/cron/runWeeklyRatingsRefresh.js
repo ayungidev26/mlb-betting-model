@@ -233,6 +233,7 @@ export default async function handler(req, res) {
       const evaluation = await invokeOperationalHandler(evaluatePredictionsHandler, {}, operationalSecret, {
         dateFrom: `${currentSeason}-03-01`,
         dateTo: `${currentSeason}-11-30`,
+        seasonScoring: true,
         persist: false
       })
       if (evaluation.statusCode >= 400 || !evaluation.body?.ok) {

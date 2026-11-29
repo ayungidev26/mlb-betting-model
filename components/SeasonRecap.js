@@ -9,7 +9,15 @@ const formatCount = new Intl.NumberFormat("en-US")
 const formatAccuracy = new Intl.NumberFormat("en-US", { style: "percent", maximumFractionDigits: 1 })
 
 export default function SeasonRecap({ season, closeout, compact = false }) {
-  const { gamesMatchedToFinal, gamesPredicted, correctPredictions, accuracy } = closeout?.evaluation || {}
+  const { gamesMatchedToFinal, gamesPredicted, correctPredictions, accuracy, excludedPicks } = closeout?.evaluation || {}
+  const exclusionLabels = {
+    springTraining: "spring training",
+    allStar: "All-Star Game",
+    exhibition: "other exhibition",
+    postponedOrRelisted: "postponed or relisted"
+  }
+  const excludedEntries = Object.entries(excludedPicks ?? {}).filter(([reason, count]) => exclusionLabels[reason] && count > 0)
+  const excludedCount = excludedEntries.reduce((total, [, count]) => total + count, 0)
   const hasArchiveCounts = Number.isInteger(gamesPredicted) && gamesPredicted >= 0
     && Number.isInteger(gamesMatchedToFinal) && gamesMatchedToFinal >= 0 && gamesMatchedToFinal <= gamesPredicted
   const hasAccuracy = hasArchiveCounts && gamesMatchedToFinal > 0 && Number.isFinite(accuracy)
@@ -40,10 +48,16 @@ export default function SeasonRecap({ season, closeout, compact = false }) {
                 <dd>{hasArchiveCounts && gamesPredicted > 0
                   ? formatAccuracy.format(gamesMatchedToFinal / gamesPredicted) : "Unavailable"}</dd>
                 {hasArchiveCounts && (
-                  <dd className="metricDetail">{formatCount.format(gamesMatchedToFinal)} of {formatCount.format(gamesPredicted)} archived picks scored</dd>
+                  <dd className="metricDetail">{formatCount.format(gamesMatchedToFinal)} of {formatCount.format(gamesPredicted)} {excludedPicks ? "eligible" : "archived"} picks scored</dd>
                 )}
               </div>
             </dl>
+            {excludedCount > 0 && (
+              <p>
+                {formatCount.format(excludedCount)} archive entries excluded from coverage
+                ({excludedEntries.map(([reason, count]) => `${formatCount.format(count)} ${exclusionLabels[reason]}`).join(", ")}).
+              </p>
+            )}
             <p>Winner accuracy is calculated from predictions matched to a final score.</p>
             {compact ? <Link href={`${recapHref}#season-recap`}>View model recap</Link>
               : <WinnerAccuracyBreakdown breakdowns={closeout.evaluation?.breakdowns} />}
