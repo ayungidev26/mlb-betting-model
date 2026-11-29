@@ -16,30 +16,35 @@ export default function SeasonRecap({ season, closeout, compact = false }) {
   const standings = Object.entries(closeout?.ratings ?? {})
     .filter(([, rating]) => Number.isFinite(rating))
     .sort(([teamA, ratingA], [teamB, ratingB]) => ratingB - ratingA || teamA.localeCompare(teamB, "en-US"))
-  const statsHref = `/stats?season=${season}`
+  const recapHref = `/stats?season=${season}&view=recap`
 
   return (
     <section className="recap" id="season-recap" aria-labelledby="season-recap-title">
-      <h2 id="season-recap-title">{season} season recap</h2>
+      <h2 id="season-recap-title">{season} model recap</h2>
       {!closeout ? <p>The season recap is pending.</p> : (
         <div className="recapGrid">
           <section className="recapCard" aria-labelledby="season-performance-title">
             <h3 id="season-performance-title">Prediction performance</h3>
-            {hasAccuracy && <strong className="metric">{formatAccuracy.format(accuracy)} winner accuracy</strong>}
-            {hasArchiveCounts ? (
-              <p>{formatCount.format(gamesMatchedToFinal)} of {formatCount.format(gamesPredicted)} archived predictions matched to a final score.</p>
-            ) : <p>Archived prediction results are unavailable.</p>}
-            <p>{hasAccuracy
-              ? "Accuracy measures how often the model picked the winner in games with a matched final score."
-              : "Accuracy is available once archived predictions can be scored against final results."}</p>
-            {!compact && hasAccuracy && Number.isInteger(correctPredictions) && correctPredictions >= 0
-              && correctPredictions <= gamesMatchedToFinal && (
-                <p>{formatCount.format(correctPredictions)} correct winner predictions out of {formatCount.format(gamesMatchedToFinal)} scored games.</p>
-              )}
-            {!compact && hasArchiveCounts && gamesPredicted > 0 && (
-              <p>{formatAccuracy.format(gamesMatchedToFinal / gamesPredicted)} of archived predictions could be scored.</p>
-            )}
-            {compact && <Link href={`${statsHref}#season-recap`}>View season stats</Link>}
+            <dl className="performanceMetrics">
+              <div>
+                <dt>Winner accuracy</dt>
+                <dd>{hasAccuracy ? formatAccuracy.format(accuracy) : "Unavailable"}</dd>
+                {hasAccuracy && Number.isInteger(correctPredictions) && correctPredictions >= 0
+                  && correctPredictions <= gamesMatchedToFinal && (
+                    <dd className="metricDetail">{formatCount.format(correctPredictions)} correct of {formatCount.format(gamesMatchedToFinal)} scored</dd>
+                  )}
+              </div>
+              <div>
+                <dt>Scoring coverage</dt>
+                <dd>{hasArchiveCounts && gamesPredicted > 0
+                  ? formatAccuracy.format(gamesMatchedToFinal / gamesPredicted) : "Unavailable"}</dd>
+                {hasArchiveCounts && (
+                  <dd className="metricDetail">{formatCount.format(gamesMatchedToFinal)} of {formatCount.format(gamesPredicted)} archived picks scored</dd>
+                )}
+              </div>
+            </dl>
+            <p>Winner accuracy is calculated from predictions matched to a final score.</p>
+            {compact && <Link href={`${recapHref}#season-recap`}>View model recap</Link>}
           </section>
           <section className="recapCard" id="final-team-elo" aria-labelledby="final-team-elo-title">
             <h3 id="final-team-elo-title">Final team Elo</h3>
@@ -51,7 +56,7 @@ export default function SeasonRecap({ season, closeout, compact = false }) {
                     <li key={team}><span>{team}</span><strong>{formatCount.format(Math.round(rating))}</strong></li>
                   ))}
                 </ol>
-                {compact && <Link href={`${statsHref}#final-team-elo`}>View full Elo rankings</Link>}
+                {compact && <Link href={`${recapHref}#final-team-elo`}>View full Elo rankings</Link>}
               </>
             ) : <p>Final team ratings are unavailable.</p>}
           </section>
@@ -63,7 +68,11 @@ export default function SeasonRecap({ season, closeout, compact = false }) {
         p { color: #cbd5e1; line-height: 1.5; }
         .recapGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 285px), 1fr)); gap: 14px; }
         .recapCard { display: grid; align-content: start; gap: 12px; padding: 18px; background: #17243a; border: 1px solid #334155; border-radius: 16px; }
-        .metric { color: #bfdbfe; font-size: clamp(1.25rem, 3vw, 1.65rem); }
+        .performanceMetrics { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: 10px; }
+        .performanceMetrics > div { padding: 12px; border: 1px solid #334155; border-radius: 10px; background: #0f172a; }
+        dt { color: #cbd5e1; font-size: 0.85rem; font-weight: 700; }
+        dd { margin: 4px 0 0; color: #bfdbfe; font-size: clamp(1.1rem, 2.5vw, 1.55rem); font-weight: 700; font-variant-numeric: tabular-nums; }
+        .metricDetail { color: #cbd5e1; font-size: 0.85rem; font-weight: 400; line-height: 1.4; }
         ol { margin: 0; padding-inline-start: 1.5rem; }
         li { padding-block: 6px; }
         li + li { border-top: 1px solid #334155; }
