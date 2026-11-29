@@ -1,3 +1,4 @@
+import Link from "next/link"
 import { useRouter } from "next/router"
 import { useEffect, useMemo, useState } from "react"
 import SeasonRecap from "../components/SeasonRecap"
@@ -370,7 +371,7 @@ function renderPitcherPipelineText({ loading, pitchersFetched, pitchersSaved }) 
   return `${savedText} Pitchers Saved / ${fetchedText} Pitchers Fetched`
 }
 
-function StatsSection({ title, sectionKey, section, query }) {
+function StatsSection({ title, sectionKey, section, query, onQueryChange }) {
   const records = useMemo(
     () => normalizeSectionRecords(section, sectionKey),
     [section, sectionKey]
@@ -472,6 +473,19 @@ function StatsSection({ title, sectionKey, section, query }) {
         <span className="tag tag--muted">{section?.recordCount || 0} records</span>
       </div>
 
+      {section?.data && columns.length > 0 && (
+        <div className="searchRow">
+          <label htmlFor="stats-query" className="filterControl__label">Search {title.toLowerCase()}</label>
+          <input
+            id="stats-query"
+            className="searchInput"
+            type="search"
+            value={query}
+            onChange={(event) => onQueryChange(event.target.value)}
+          />
+        </div>
+      )}
+
       {!section?.data && <p className="notice">No cached data found for this section yet.</p>}
 
       {section?.data && columns.length === 0 && (
@@ -526,6 +540,27 @@ function StatsSection({ title, sectionKey, section, query }) {
           </table>
         </div>
       )}
+      <style jsx>{`
+        .shellCard { min-width: 0; border-radius: 18px; padding: 24px; border: 1px solid rgba(148, 163, 184, 0.2); background: rgba(15, 23, 42, 0.82); }
+        .notice { margin: 0; color: #cbd5e1; }
+        @media (max-width: 700px) { .shellCard { padding: 18px; } }
+        .searchRow { display: grid; gap: 8px; }
+        .searchInput { width: 100%; border-radius: 10px; border: 1px solid rgba(148, 163, 184, 0.28); padding: 10px 12px; background: rgba(15, 23, 42, 0.9); color: #e2e8f0; }
+        .filterControl__label { font-size: 0.86rem; color: #cbd5e1; }
+        .statsSection { display: grid; gap: 12px; }
+        .statsSection__header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+        .statsSection__header h2 { margin: 0; font-size: 1.15rem; }
+        .tag { display: inline-flex; border-radius: 999px; padding: 4px 10px; font-size: 0.76rem; border: 1px solid rgba(148, 163, 184, 0.2); }
+        .tag--muted { color: #cbd5e1; background: rgba(15, 23, 42, 0.5); }
+        .tableWrap { width: 100%; overflow: auto; border: 1px solid rgba(148, 163, 184, 0.2); border-radius: 12px; }
+        .statsTable { width: 100%; border-collapse: collapse; min-width: 900px; }
+        .statsTable th, .statsTable td { padding: 10px 14px; border-bottom: 1px solid rgba(148, 163, 184, 0.15); text-align: left; vertical-align: middle; font-size: 0.84rem; white-space: nowrap; }
+        .statsTable thead th { position: sticky; top: 0; background: rgba(15, 23, 42, 0.98); z-index: 1; border-bottom: 1px solid rgba(148, 163, 184, 0.35); }
+        .statsTable__header--right, .statsTable__cell--right { text-align: right; }
+        .statsTable__header--center, .statsTable__cell--center { text-align: center; }
+        .sortButton--dashboard { width: 100%; display: inline-flex; justify-content: inherit; font-weight: 700; color: #dbeafe; letter-spacing: 0.01em; }
+        .sortButton { border: 0; background: none; color: #bfdbfe; cursor: pointer; font: inherit; padding: 0; text-align: left; }
+      `}</style>
     </section>
   )
 }
@@ -535,6 +570,24 @@ export default function StatsPage({ stats: state, closeout }) {
   const { season, seasons } = state
   const [query, setQuery] = useState("")
   const activeTab = normalizeTabKey(Array.isArray(router.query.tab) ? router.query.tab[0] : router.query.tab)
+
+  const [recapAnchor, setRecapAnchor] = useState("")
+  const showRecap = router.query.view === "recap" || Boolean(recapAnchor)
+
+  useEffect(() => {
+    function syncAnchor() {
+      const hash = window.location.hash
+      setRecapAnchor(hash === "#season-recap" || hash === "#final-team-elo" ? hash.slice(1) : "")
+    }
+
+    syncAnchor()
+    window.addEventListener("hashchange", syncAnchor)
+    return () => window.removeEventListener("hashchange", syncAnchor)
+  }, [router.asPath])
+
+  useEffect(() => {
+    if (recapAnchor) document.getElementById(recapAnchor)?.scrollIntoView()
+  }, [recapAnchor])
 
   function setTab(tabKey) {
     setQuery("")
@@ -549,7 +602,7 @@ export default function StatsPage({ stats: state, closeout }) {
     setQuery("")
     router.push({
       pathname: "/stats",
-      query: { season: event.target.value, tab: activeTab }
+      query: { season: event.target.value, tab: activeTab, ...(showRecap && { view: "recap" }) }
     }, undefined, { scroll: false })
   }
 
@@ -605,80 +658,85 @@ export default function StatsPage({ stats: state, closeout }) {
 
       <section className="shellCard statsOverview">
         <div className="seasonHeader">
-          <h2>{season} MLB Stats</h2>
+          <h2>{season} MLB Season</h2>
           <label htmlFor="stats-season">Season
             <select id="stats-season" value={season} onChange={selectSeason}>
               {seasons.map(year => <option key={year} value={year}>{year}</option>)}
             </select>
           </label>
         </div>
-        <p className="statsOverview__copy">Starting pitcher, bullpen, and team offense stats used by the model for the selected season.</p>
-        <div className="statsOverview__grid">
-          {SECTION_ORDER.map((section) => {
-            const details = state.sections?.[section.key]
-            const isActive = section.key === activeTab
-            const isPitcherSection = section.key === "pitchers"
-
-            return (
-              <button
-                type="button"
-                className={`statCard${isActive ? " statCard--active" : ""}`}
-                key={section.key}
-                onClick={() => setTab(section.key)}
-                aria-pressed={isActive}
-              >
-                <span className="statCard__label">{section.title}</span>
-                <strong className="statCard__value">
-                  {isPitcherSection
-                    ? renderPitcherPipelineText(state)
-                    : `${details?.recordCount || 0} ${section.recordLabel}`}
-                </strong>
-                <span className="statCard__meta">Updated: {formatDateTime(details?.meta?.lastUpdatedAt)}</span>
-              </button>
-            )
-          })}
-        </div>
+        <nav className="seasonViews" aria-label="Season views">
+          <Link
+            href={{ pathname: "/stats", query: { season, tab: activeTab } }}
+            shallow
+            className="seasonView"
+            aria-current={!showRecap ? "page" : undefined}
+          >
+            MLB Stats
+          </Link>
+          <Link
+            href={{ pathname: "/stats", query: { season, tab: activeTab, view: "recap" } }}
+            shallow
+            className="seasonView"
+            aria-current={showRecap ? "page" : undefined}
+          >
+            Model Recap
+          </Link>
+        </nav>
       </section>
 
-      {closeout && (
+      {showRecap ? (
         <div className="shellCard">
           <SeasonRecap season={season} closeout={closeout} />
         </div>
-      )}
+      ) : (
+        <div className="statsWorkspace">
+          <div className="statsOverview__grid" role="group" aria-label="Stats categories">
+            {SECTION_ORDER.map((section) => {
+              const details = state.sections?.[section.key]
+              const isActive = section.key === activeTab
+              const isPitcherSection = section.key === "pitchers"
 
-      {state.error && <p className="notice notice--error">{state.error}</p>}
-
-      {!state.error && hasAnySection && (
-        <section className="shellCard boardSection">
-          <div className="searchRow">
-            <label htmlFor="stats-query" className="filterControl__label">Search by pitcher/team/metric</label>
-            <input
-              id="stats-query"
-              className="searchInput"
-              type="search"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder={`Filter rows in ${activeSection.title}`}
-            />
+              return (
+                <button
+                  type="button"
+                  className={`statCard${isActive ? " statCard--active" : ""}`}
+                  key={section.key}
+                  onClick={() => setTab(section.key)}
+                  aria-pressed={isActive}
+                >
+                  <span className="statCard__label">{section.title}</span>
+                  <strong className="statCard__value">
+                    {isPitcherSection
+                      ? renderPitcherPipelineText(state)
+                      : `${details?.recordCount || 0} ${section.recordLabel}`}
+                  </strong>
+                  <span className="statCard__meta">Updated: {formatDateTime(details?.meta?.lastUpdatedAt)}</span>
+                </button>
+              )
+            })}
           </div>
-        </section>
-      )}
 
-      {!state.error && !hasAnySection && (
-        <section className="emptyState shellCard">
-          <h2 className="emptyState__title">No stats available for {season}</h2>
-          <p className="emptyState__copy">Stats will appear after a refresh saves data for this season.</p>
-        </section>
-      )}
+          {state.error && <p className="notice notice--error">{state.error}</p>}
 
-      {!state.error && hasAnySection && (
-        <StatsSection
-          key={`${season}-${activeSection.key}`}
-          sectionKey={activeSection.key}
-          section={state.sections?.[activeSection.key]}
-          title={activeSection.title}
-          query={query}
-        />
+          {!state.error && !hasAnySection && (
+            <section className="emptyState shellCard">
+              <h2 className="emptyState__title">No stats available for {season}</h2>
+              <p className="emptyState__copy">Stats will appear after a refresh saves data for this season.</p>
+            </section>
+          )}
+
+          {!state.error && hasAnySection && (
+            <StatsSection
+              key={`${season}-${activeSection.key}`}
+              sectionKey={activeSection.key}
+              section={state.sections?.[activeSection.key]}
+              title={activeSection.title}
+              query={query}
+              onQueryChange={setQuery}
+            />
+          )}
+        </div>
       )}
 
       <style jsx global>{`
@@ -718,12 +776,24 @@ export default function StatsPage({ stats: state, closeout }) {
         .actionButton--active { border-color: rgba(96, 165, 250, 0.9); background: rgba(30, 64, 175, 0.7); }
         .actionRow { display: flex; gap: 10px; flex-wrap: wrap; margin: 6px 0 8px; }
         .statsOverview { display: grid; gap: 16px; }
-        .statsOverview__copy { margin: 0; color: #cbd5e1; }
+        .seasonViews { display: flex; flex-wrap: wrap; gap: 8px; border-top: 1px solid #334155; padding-top: 12px; }
+        .seasonViews :global(.seasonView) {
+          padding: 9px 14px;
+          border: 1px solid transparent;
+          border-radius: 8px;
+          color: #cbd5e1;
+          font-weight: 700;
+          text-decoration: none;
+        }
+        .seasonViews :global(.seasonView:hover) { background: #1e293b; }
+        .seasonViews :global(.seasonView[aria-current="page"]) { background: #172e53; border-color: #60a5fa; color: #eff6ff; }
+        .seasonViews :global(.seasonView:focus-visible) { outline: 2px solid #93c5fd; outline-offset: 2px; }
+        .statsWorkspace { display: grid; gap: 14px; min-width: 0; }
         .seasonHeader { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
         .seasonHeader h2 { margin: 0; }
         .seasonHeader label { display: flex; align-items: center; gap: 10px; }
         .seasonHeader select { padding: 8px 12px; color: #e2e8f0; background: #17243a; border: 1px solid #64748b; border-radius: 8px; font: inherit; }
-        .statsOverview__grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+        .statsOverview__grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 12px; }
         .eyebrow { margin: 0 0 8px; text-transform: uppercase; font-size: 0.75rem; letter-spacing: 0.08em; color: #93c5fd; }
         .statCard {
           border: 1px solid rgba(148, 163, 184, 0.28);
@@ -746,23 +816,6 @@ export default function StatsPage({ stats: state, closeout }) {
         .notice { margin: 0; padding: 14px; border-radius: 12px; border: 1px solid rgba(148, 163, 184, 0.24); background: rgba(30, 41, 59, 0.55); }
         .notice--error { border-color: rgba(248, 113, 113, 0.45); color: #fecaca; }
         .notice--info { border-color: rgba(125, 211, 252, 0.45); color: #bfdbfe; }
-        .boardSection { display: grid; gap: 10px; }
-        .searchRow { display: grid; gap: 8px; }
-        .searchInput { width: 100%; border-radius: 10px; border: 1px solid rgba(148, 163, 184, 0.28); padding: 10px 12px; background: rgba(15, 23, 42, 0.9); color: #e2e8f0; }
-        .filterControl__label { font-size: 0.86rem; color: #cbd5e1; }
-        .statsSection { display: grid; gap: 12px; }
-        .statsSection__header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-        .statsSection__header h2 { margin: 0; font-size: 1.15rem; }
-        .tag { display: inline-flex; border-radius: 999px; padding: 4px 10px; font-size: 0.76rem; border: 1px solid rgba(148, 163, 184, 0.2); }
-        .tag--muted { color: #cbd5e1; background: rgba(15, 23, 42, 0.5); }
-        .tableWrap { width: 100%; overflow: auto; border: 1px solid rgba(148, 163, 184, 0.2); border-radius: 12px; }
-        .statsTable { width: 100%; border-collapse: collapse; min-width: 900px; }
-        .statsTable th, .statsTable td { padding: 10px 14px; border-bottom: 1px solid rgba(148, 163, 184, 0.15); text-align: left; vertical-align: middle; font-size: 0.84rem; white-space: nowrap; }
-        .statsTable thead th { position: sticky; top: 0; background: rgba(15, 23, 42, 0.98); z-index: 1; border-bottom: 1px solid rgba(148, 163, 184, 0.35); }
-        .statsTable__header--right, .statsTable__cell--right { text-align: right; }
-        .statsTable__header--center, .statsTable__cell--center { text-align: center; }
-        .sortButton--dashboard { width: 100%; display: inline-flex; justify-content: inherit; font-weight: 700; color: #dbeafe; letter-spacing: 0.01em; }
-        .sortButton { border: 0; background: none; color: #bfdbfe; cursor: pointer; font: inherit; padding: 0; text-align: left; }
         .emptyState { text-align: center; }
         .emptyState__title { margin: 0 0 8px; }
         .emptyState__copy { margin: 0; color: #cbd5e1; }
