@@ -414,7 +414,7 @@ function StatsSection({ title, sectionKey, section, query, onQueryChange }) {
 
     for (const row of records) {
       for (const key of Object.keys(row)) {
-        if (key.startsWith("__")) {
+        if (key.startsWith("__") || (sectionKey === "bullpen" && key === "usage")) {
           continue
         }
 
@@ -689,6 +689,7 @@ export default function StatsPage({ stats: state, closeout }) {
         </div>
       ) : (
         <div className="statsWorkspace">
+          <p className="statsScope">Regular season stats</p>
           <div className="statsOverview__grid" role="group" aria-label="Stats categories">
             {SECTION_ORDER.map((section) => {
               const details = state.sections?.[section.key]
@@ -786,6 +787,7 @@ export default function StatsPage({ stats: state, closeout }) {
         .seasonViews :global(.seasonView:hover) { background: #1e293b; }
         .seasonViews :global(.seasonView[aria-current="page"]) { background: #172e53; border-color: #60a5fa; color: #eff6ff; }
         .seasonViews :global(.seasonView:focus-visible) { outline: 2px solid #93c5fd; outline-offset: 2px; }
+        .statsScope { margin: 0; color: #cbd5e1; font-size: 0.9rem; }
         .statsWorkspace { display: grid; gap: 14px; min-width: 0; }
         .seasonToolbar label { display: flex; align-items: center; gap: 10px; }
         .seasonToolbar select { padding: 8px 12px; color: #e2e8f0; background: #17243a; border: 1px solid #64748b; border-radius: 8px; font: inherit; }
