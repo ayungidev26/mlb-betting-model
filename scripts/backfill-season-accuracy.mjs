@@ -24,10 +24,17 @@ async function main() {
     dateFrom,
     dateTo,
     dates: expandDateRangeInclusive(dateFrom, dateTo),
-    persist: false
+    persist: false,
+    seasonScoring: true
   })
 
-  for (const field of ["gamesPredicted", "gamesMatchedToFinal", "accuracy", "correctPredictions"]) {
+  const excludedCount = counts => Object.values(counts ?? {}).reduce((total, value) => total + value, 0)
+  const archived = aggregate.gamesPredicted + excludedCount(aggregate.excludedPicks)
+  if (archived !== summary.evaluation.gamesPredicted + excludedCount(summary.evaluation.excludedPicks)) {
+    throw new Error("The recalculated archive count does not match the saved summary.")
+  }
+
+  for (const field of ["gamesMatchedToFinal", "accuracy", "correctPredictions"]) {
     const saved = summary.evaluation[field]
     if (field === "correctPredictions" && saved == null) continue
     if (saved !== aggregate[field]) {
@@ -45,6 +52,9 @@ async function main() {
 
   const evaluation = {
     ...summary.evaluation,
+    gamesPredicted: aggregate.gamesPredicted,
+    coverageRate: aggregate.coverageRate,
+    excludedPicks: aggregate.excludedPicks,
     correctPredictions: aggregate.correctPredictions,
     breakdowns: aggregate.breakdowns
   }
@@ -66,6 +76,7 @@ async function main() {
     season,
     gamesPredicted: aggregate.gamesPredicted,
     gamesScored: aggregate.gamesMatchedToFinal,
+    excludedPicks: aggregate.excludedPicks,
     gamesUnscored: aggregate.gamesPredicted - aggregate.gamesMatchedToFinal,
     breakdownRows: Object.fromEntries(Object.entries(aggregate.breakdowns).map(([group, rows]) => [group, rows.length]))
   }, null, 2))
