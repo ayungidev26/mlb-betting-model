@@ -1,3 +1,4 @@
+import { displayMlbTeamName, normalizeMlbTeamName } from "../lib/teamNames.js"
 import { getPitcherRatingDetails } from "./pitcherRatings.js"
 import { getBullpenRatingDetails } from "./bullpenRatings.js"
 import { getOffenseRatingDetails } from "./offenseRatings.js"
@@ -109,13 +110,20 @@ function buildBallparkAdjustmentDetails({
   }
 }
 
+function getTeamElo(teamRatings, teamName) {
+  return teamRatings?.[teamName]
+    || teamRatings?.[displayMlbTeamName(teamName)]
+    || teamRatings?.[normalizeMlbTeamName(teamName)]
+    || 1500
+}
+
 export async function predictGame(game, teamRatings, bullpenStats, pitcherStats = null, offenseStats = null) {
   try {
     const homeTeam = game.homeTeam
     const awayTeam = game.awayTeam
 
-    const homeTeamRating = teamRatings?.[homeTeam] || 1500
-    const awayTeamRating = teamRatings?.[awayTeam] || 1500
+    const homeTeamRating = getTeamElo(teamRatings, homeTeam)
+    const awayTeamRating = getTeamElo(teamRatings, awayTeam)
 
     const homePitcherDetails =
       await getPitcherRatingDetails({

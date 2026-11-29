@@ -1,3 +1,5 @@
+import { displayMlbTeamName } from "../lib/teamNames.js"
+
 export function calculateElo(games) {
 
   const ratings = {}
@@ -9,8 +11,8 @@ export function calculateElo(games) {
 
   for (const game of games) {
 
-    const home = game.homeTeam
-    const away = game.awayTeam
+    const home = displayMlbTeamName(game.homeTeam)
+    const away = displayMlbTeamName(game.awayTeam)
 
     if (!ratings[home]) ratings[home] = BASE_RATING
     if (!ratings[away]) ratings[away] = BASE_RATING
