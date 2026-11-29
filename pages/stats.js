@@ -656,15 +656,7 @@ export default function StatsPage({ stats: state, closeout }) {
         </button>
       </nav>
 
-      <section className="shellCard statsOverview">
-        <div className="seasonHeader">
-          <h2>{season} MLB Season</h2>
-          <label htmlFor="stats-season">Season
-            <select id="stats-season" value={season} onChange={selectSeason}>
-              {seasons.map(year => <option key={year} value={year}>{year}</option>)}
-            </select>
-          </label>
-        </div>
+      <div className="shellCard seasonToolbar">
         <nav className="seasonViews" aria-label="Season views">
           <Link
             href={{ pathname: "/stats", query: { season, tab: activeTab } }}
@@ -683,7 +675,13 @@ export default function StatsPage({ stats: state, closeout }) {
             Model Recap
           </Link>
         </nav>
-      </section>
+
+        <label htmlFor="stats-season">Season
+          <select id="stats-season" value={season} onChange={selectSeason}>
+            {seasons.map(year => <option key={year} value={year}>{year}</option>)}
+          </select>
+        </label>
+      </div>
 
       {showRecap ? (
         <div className="shellCard">
@@ -775,8 +773,8 @@ export default function StatsPage({ stats: state, closeout }) {
         .actionButton--button { font: inherit; cursor: pointer; }
         .actionButton--active { border-color: rgba(96, 165, 250, 0.9); background: rgba(30, 64, 175, 0.7); }
         .actionRow { display: flex; gap: 10px; flex-wrap: wrap; margin: 6px 0 8px; }
-        .statsOverview { display: grid; gap: 16px; }
-        .seasonViews { display: flex; flex-wrap: wrap; gap: 8px; border-top: 1px solid #334155; padding-top: 12px; }
+        .seasonToolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+        .seasonViews { display: flex; flex-wrap: wrap; gap: 8px; }
         .seasonViews :global(.seasonView) {
           padding: 9px 14px;
           border: 1px solid transparent;
@@ -789,10 +787,8 @@ export default function StatsPage({ stats: state, closeout }) {
         .seasonViews :global(.seasonView[aria-current="page"]) { background: #172e53; border-color: #60a5fa; color: #eff6ff; }
         .seasonViews :global(.seasonView:focus-visible) { outline: 2px solid #93c5fd; outline-offset: 2px; }
         .statsWorkspace { display: grid; gap: 14px; min-width: 0; }
-        .seasonHeader { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
-        .seasonHeader h2 { margin: 0; }
-        .seasonHeader label { display: flex; align-items: center; gap: 10px; }
-        .seasonHeader select { padding: 8px 12px; color: #e2e8f0; background: #17243a; border: 1px solid #64748b; border-radius: 8px; font: inherit; }
+        .seasonToolbar label { display: flex; align-items: center; gap: 10px; }
+        .seasonToolbar select { padding: 8px 12px; color: #e2e8f0; background: #17243a; border: 1px solid #64748b; border-radius: 8px; font: inherit; }
         .statsOverview__grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 12px; }
         .eyebrow { margin: 0 0 8px; text-transform: uppercase; font-size: 0.75rem; letter-spacing: 0.08em; color: #93c5fd; }
         .statCard {
