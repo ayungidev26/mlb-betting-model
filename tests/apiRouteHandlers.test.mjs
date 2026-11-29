@@ -1505,6 +1505,18 @@ test("evaluatePredictions computes a date-range summary and persists daily recor
         awayWinProbability: 0.39
       }
     ]],
+    ["mlb:predictions:2025-05-12", [
+      {
+        matchKey: "2025-05-12|Chicago Cubs|St. Louis Cardinals",
+        homeWinProbability: 0.45,
+        awayWinProbability: 0.55
+      },
+      {
+        matchKey: "2025-05-12|Boston Red Sox|New York Yankees",
+        homeWinProbability: 0.7,
+        awayWinProbability: 0.3
+      }
+    ]],
     ["mlb:games:historical:2025", [
       {
         date: "2025-04-10T23:05:00Z",
@@ -1519,6 +1531,13 @@ test("evaluatePredictions computes a date-range summary and persists daily recor
         awayTeam: "St. Louis Cardinals",
         homeScore: 3,
         awayScore: 6
+      },
+      {
+        date: "2025-05-12T23:10:00Z",
+        homeTeam: "St. Louis Cardinals",
+        awayTeam: "Chicago Cubs",
+        homeScore: 5,
+        awayScore: 1
       }
     ]]
   ])
@@ -1527,7 +1546,7 @@ test("evaluatePredictions computes a date-range summary and persists daily recor
     const req = createRequest({
       body: {
         dateFrom: "2025-04-10",
-        dateTo: "2025-04-11"
+        dateTo: "2025-05-12"
       }
     })
     const res = createMockResponse()
@@ -1537,9 +1556,28 @@ test("evaluatePredictions computes a date-range summary and persists daily recor
     assert.equal(res.statusCode, 200)
     assert.equal(res.body.ok, true)
     assert.equal(res.body.persist, true)
-    assert.equal(res.body.aggregate.gamesPredicted, 1)
-    assert.equal(res.body.aggregate.gamesMatchedToFinal, 1)
-    assert.equal(res.body.aggregate.accuracy, 1)
+    assert.equal(res.body.aggregate.gamesPredicted, 3)
+    assert.equal(res.body.aggregate.gamesMatchedToFinal, 2)
+    assert.equal(res.body.aggregate.correctPredictions, 1)
+    assert.equal(res.body.aggregate.accuracy, 0.5)
+    assert.deepEqual(res.body.aggregate.breakdowns, {
+      month: [
+        { key: "2025-04", scored: 1, correct: 1 },
+        { key: "2025-05", scored: 1, correct: 0 }
+      ],
+      confidence: [
+        { key: 55, scored: 1, correct: 0 },
+        { key: 60, scored: 1, correct: 1 }
+      ],
+      team: [
+        { key: "Chicago Cubs", scored: 1, correct: 0 },
+        { key: "New York Yankees", scored: 1, correct: 1 }
+      ],
+      side: [
+        { key: "home", scored: 1, correct: 1 },
+        { key: "away", scored: 1, correct: 0 }
+      ]
+    })
     assert.equal(res.body.unmatchedStats.byReason.noPredictionForFinal, 1)
     assert.equal(res.body.perDay[1].metrics.gamesPredicted, 0)
     assert.equal(res.body.perDay[1].metrics.gamesMatchedToFinal, 0)

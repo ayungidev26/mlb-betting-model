@@ -1,4 +1,5 @@
 import Link from "next/link"
+import WinnerAccuracyBreakdown from "./WinnerAccuracyBreakdown"
 
 export function formatSeasonDate(dateKey) {
   return new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZone: "UTC" }).format(new Date(dateKey))
@@ -22,7 +23,7 @@ export default function SeasonRecap({ season, closeout, compact = false }) {
     <section className="recap" id="season-recap" aria-labelledby="season-recap-title">
       <h2 id="season-recap-title">{season} model recap</h2>
       {!closeout ? <p>The season recap is pending.</p> : (
-        <div className="recapGrid">
+        <div className={`recapGrid${compact ? "" : " recapGrid--full"}`}>
           <section className="recapCard" aria-labelledby="season-performance-title">
             <h3 id="season-performance-title">Prediction performance</h3>
             <dl className="performanceMetrics">
@@ -44,7 +45,8 @@ export default function SeasonRecap({ season, closeout, compact = false }) {
               </div>
             </dl>
             <p>Winner accuracy is calculated from predictions matched to a final score.</p>
-            {compact && <Link href={`${recapHref}#season-recap`}>View model recap</Link>}
+            {compact ? <Link href={`${recapHref}#season-recap`}>View model recap</Link>
+              : <WinnerAccuracyBreakdown breakdowns={closeout.evaluation?.breakdowns} />}
           </section>
           <section className="recapCard" id="final-team-elo" aria-labelledby="final-team-elo-title">
             <h3 id="final-team-elo-title">Final team Elo</h3>
@@ -67,7 +69,10 @@ export default function SeasonRecap({ season, closeout, compact = false }) {
         h2, h3, p { margin: 0; }
         p { color: #cbd5e1; line-height: 1.5; }
         .recapGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 285px), 1fr)); gap: 14px; }
-        .recapCard { display: grid; align-content: start; gap: 12px; padding: 18px; background: #17243a; border: 1px solid #334155; border-radius: 16px; }
+        @media (min-width: 850px) {
+          .recapGrid--full { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+        }
+        .recapCard { min-width: 0; display: grid; align-content: start; gap: 12px; padding: 18px; background: #17243a; border: 1px solid #334155; border-radius: 16px; }
         .performanceMetrics { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: 10px; }
         .performanceMetrics > div { padding: 12px; border: 1px solid #334155; border-radius: 10px; background: #0f172a; }
         dt { color: #cbd5e1; font-size: 0.85rem; font-weight: 700; }

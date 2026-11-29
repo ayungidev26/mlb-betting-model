@@ -91,6 +91,19 @@ function mergeUnmatchedStats(targetStats, sourceStats) {
   }
 }
 
+function addScoredPick(groups, key, correct) {
+  const totals = groups.get(key) ?? { scored: 0, correct: 0 }
+  totals.scored += 1
+  totals.correct += Number(correct)
+  groups.set(key, totals)
+}
+
+function summarizeGroups(groups, keys = [...groups.keys()].sort()) {
+  return keys.filter(key => groups.has(key)).map(key => ({ key, ...groups.get(key) }))
+}
+
+const CONFIDENCE_BUCKETS = [0, 50, 55, 60, 70]
+
 function getSeasonFromDate(dateKey) {
   return Number.parseInt(String(dateKey).slice(0, 4), 10)
 }
@@ -136,94 +149,120 @@ export default async function handler(req, res) {
       })
     }
 
-    const seasonSet = new Set(parsedDateRange.dates.map(getSeasonFromDate))
-    const historicalBySeason = new Map()
-
-    for (const season of seasonSet) {
-      const seasonGames = await redis.get(`mlb:games:historical:${season}`)
-      historicalBySeason.set(season, Array.isArray(seasonGames) ? seasonGames : [])
-    }
-
-    const aggregate = {
-      gamesPredicted: 0,
-      gamesMatchedToFinal: 0,
-      correctPredictions: 0,
-      brierNumerator: 0
-    }
-
-    const aggregateUnmatched = {
-      total: 0,
-      byReason: {},
-      byType: {}
-    }
-
-    const perDay = []
-    const archivedPredictions = new Map()
-    const readBatchSize = 20
-    for (let offset = 0; offset < parsedDateRange.dates.length; offset += readBatchSize) {
-      const batch = parsedDateRange.dates.slice(offset, offset + readBatchSize)
-      const predictions = await Promise.all(batch.map(date => redis.get(`mlb:predictions:${date}`)))
-      batch.forEach((date, index) => archivedPredictions.set(date, predictions[index]))
-    }
-
-    for (const dateKey of parsedDateRange.dates) {
-      const season = getSeasonFromDate(dateKey)
-      const seasonResults = historicalBySeason.get(season) || []
-      const dateResults = seasonResults
-        .filter((game) => historicalDate(game) === dateKey)
-
-      const predictions = archivedPredictions.get(dateKey)
-      const inputs = prepareHistoricalEvaluation(Array.isArray(predictions) ? predictions : [], dateResults)
-
-      const evaluation = evaluatePredictions(inputs.predictions, inputs.finals)
-      const unmatchedStats = summarizeUnmatched(evaluation.unmatchedRecords)
-
-      aggregate.gamesPredicted += evaluation.metrics.gamesPredicted
-      aggregate.gamesMatchedToFinal += evaluation.metrics.gamesMatchedToFinal
-      aggregate.correctPredictions += evaluation.matchedRecords.filter((record) => record.correct).length
-      aggregate.brierNumerator += evaluation.metrics.brierScore * evaluation.metrics.gamesMatchedToFinal
-      mergeUnmatchedStats(aggregateUnmatched, unmatchedStats)
-
-      const daySummary = {
-        date: dateKey,
-        season,
-        sourceKeys: {
-          predictions: `mlb:predictions:${dateKey}`,
-          historical: `mlb:games:historical:${season}`
-        },
-        metrics: evaluation.metrics,
-        unmatchedStats,
-        generatedAt: new Date().toISOString()
-      }
-
-      if (parsedPersist.value) {
-        await redis.set(`mlb:evaluation:${dateKey}`, daySummary)
-      }
-
-      perDay.push(daySummary)
-    }
-
-    const gamesMatchedToFinal = aggregate.gamesMatchedToFinal
-
-    return res.status(200).json({
-      ok: true,
-      dateRange: {
-        dateFrom: parsedDateRange.dateFrom,
-        dateTo: parsedDateRange.dateTo,
-        totalDays: parsedDateRange.dates.length
-      },
-      persist: parsedPersist.value,
-      aggregate: {
-        gamesPredicted: aggregate.gamesPredicted,
-        gamesMatchedToFinal,
-        coverageRate: aggregate.gamesPredicted === 0 ? 0 : gamesMatchedToFinal / aggregate.gamesPredicted,
-        accuracy: gamesMatchedToFinal === 0 ? 0 : aggregate.correctPredictions / gamesMatchedToFinal,
-        brierScore: gamesMatchedToFinal === 0 ? 0 : aggregate.brierNumerator / gamesMatchedToFinal
-      },
-      unmatchedStats: aggregateUnmatched,
-      perDay
-    })
+    const result = await evaluateArchivedPredictions({ ...parsedDateRange, persist: parsedPersist.value })
+    return res.status(200).json(result)
   } catch (error) {
     return sendRouteError(res, "evaluatePredictions", error)
+  }
+}
+
+export async function evaluateArchivedPredictions({ dates, dateFrom, dateTo, persist }) {
+  const seasonSet = new Set(dates.map(getSeasonFromDate))
+  const historicalBySeason = new Map()
+
+  for (const season of seasonSet) {
+    const seasonGames = await redis.get(`mlb:games:historical:${season}`)
+    historicalBySeason.set(season, Array.isArray(seasonGames) ? seasonGames : [])
+  }
+
+  const aggregate = {
+    gamesPredicted: 0,
+    gamesMatchedToFinal: 0,
+    correctPredictions: 0,
+    brierNumerator: 0
+  }
+
+  const aggregateUnmatched = {
+    total: 0,
+    byReason: {},
+    byType: {}
+  }
+
+  const byMonth = new Map()
+  const byConfidence = new Map()
+  const byTeam = new Map()
+  const bySide = new Map()
+  const perDay = []
+  const archivedPredictions = new Map()
+  const readBatchSize = 20
+  for (let offset = 0; offset < dates.length; offset += readBatchSize) {
+    const batch = dates.slice(offset, offset + readBatchSize)
+    const predictions = await Promise.all(batch.map(date => redis.get(`mlb:predictions:${date}`)))
+    batch.forEach((date, index) => archivedPredictions.set(date, predictions[index]))
+  }
+
+  for (const dateKey of dates) {
+    const season = getSeasonFromDate(dateKey)
+    const seasonResults = historicalBySeason.get(season) || []
+    const dateResults = seasonResults
+      .filter((game) => historicalDate(game) === dateKey)
+
+    const predictions = archivedPredictions.get(dateKey)
+    const inputs = prepareHistoricalEvaluation(Array.isArray(predictions) ? predictions : [], dateResults)
+
+    const evaluation = evaluatePredictions(inputs.predictions, inputs.finals)
+    const unmatchedStats = summarizeUnmatched(evaluation.unmatchedRecords)
+
+    aggregate.gamesPredicted += evaluation.metrics.gamesPredicted
+    aggregate.gamesMatchedToFinal += evaluation.metrics.gamesMatchedToFinal
+    for (const { correct, prediction, predictedWinner, result } of evaluation.matchedRecords) {
+      const probability = prediction[`${predictedWinner}WinProbability`]
+      const confidenceBucket = CONFIDENCE_BUCKETS.findLast(min => probability >= min / 100)
+      const pickedTeam = result[`${predictedWinner}Team`] || "Unknown team"
+
+      aggregate.correctPredictions += Number(correct)
+      addScoredPick(byMonth, dateKey.slice(0, 7), correct)
+      addScoredPick(byConfidence, confidenceBucket, correct)
+      addScoredPick(byTeam, pickedTeam, correct)
+      addScoredPick(bySide, predictedWinner, correct)
+    }
+    aggregate.brierNumerator += evaluation.metrics.brierScore * evaluation.metrics.gamesMatchedToFinal
+    mergeUnmatchedStats(aggregateUnmatched, unmatchedStats)
+
+    const daySummary = {
+      date: dateKey,
+      season,
+      sourceKeys: {
+        predictions: `mlb:predictions:${dateKey}`,
+        historical: `mlb:games:historical:${season}`
+      },
+      metrics: evaluation.metrics,
+      unmatchedStats,
+      generatedAt: new Date().toISOString()
+    }
+
+    if (persist) {
+      await redis.set(`mlb:evaluation:${dateKey}`, daySummary)
+    }
+
+    perDay.push(daySummary)
+  }
+
+  const gamesMatchedToFinal = aggregate.gamesMatchedToFinal
+
+  return {
+    ok: true,
+    dateRange: {
+      dateFrom: dateFrom,
+      dateTo: dateTo,
+      totalDays: dates.length
+    },
+    persist: persist,
+    aggregate: {
+      gamesPredicted: aggregate.gamesPredicted,
+      gamesMatchedToFinal,
+      correctPredictions: aggregate.correctPredictions,
+      breakdowns: {
+        month: summarizeGroups(byMonth),
+        confidence: summarizeGroups(byConfidence, CONFIDENCE_BUCKETS),
+        team: summarizeGroups(byTeam),
+        side: summarizeGroups(bySide, ["home", "away"])
+      },
+      coverageRate: aggregate.gamesPredicted === 0 ? 0 : gamesMatchedToFinal / aggregate.gamesPredicted,
+      accuracy: gamesMatchedToFinal === 0 ? 0 : aggregate.correctPredictions / gamesMatchedToFinal,
+      brierScore: gamesMatchedToFinal === 0 ? 0 : aggregate.brierNumerator / gamesMatchedToFinal
+    },
+    unmatchedStats: aggregateUnmatched,
+    perDay
   }
 }
