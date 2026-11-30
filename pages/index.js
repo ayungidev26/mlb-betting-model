@@ -1041,13 +1041,12 @@ export default function Home({ dashboard, isSlatePreview = false, sessionExpires
               const homePitcherStats = game.pitcherModel?.home?.stats || null
               const awayPitcherLabel = game.awayPitcher
                 ? `SP ${game.awayPitcher} - ${game.awayTeam}`
-                : `${game.awayTeam} SP`
+                : `${game.awayTeam} · Starter TBD`
               const homePitcherLabel = game.homePitcher
                 ? `SP ${game.homePitcher} - ${game.homeTeam}`
-                : `${game.homeTeam} SP`
-              const fairOddsSummary = getOddsComparison(game).modelOdds
+                : `${game.homeTeam} · Starter TBD`
+              const oddsComparison = getOddsComparison(game)
               const isCompleted = game.lifecycle === "completed"
-              const statusLabel = isCompleted ? "Final" : game.lifecycle === "live" ? "Live" : null
 
               return (
                 <article
@@ -1064,43 +1063,34 @@ export default function Home({ dashboard, isSlatePreview = false, sessionExpires
                   }}
                   aria-label={`Open game details for ${game.awayTeam} at ${game.homeTeam}`}
                 >
-                  <div className="summaryCard__header">
+                  <section className="summaryCard__section summaryCard__section--matchup" aria-label="Matchup">
                     <div className="summaryCard__headerBadges">
-                      <span className="tag tag--muted">#{index + 1}</span>
-                      {statusLabel && (
-                        <span className={`tag tag--${isCompleted ? "muted" : "danger"}`}>{statusLabel}</span>
-                      )}
+                      {game.lifecycle === "live" && <span className="tag tag--danger">Live</span>}
                       <span className={`tag tag--${edgeTier.tone}`}>{edgeTier.label}</span>
                     </div>
-                    <p className="summaryCard__time">
-                      {isCompleted ? `Final · ${formatGameTimeEastern(game.date)}` : formatGameTimeEastern(game.date)}
-                    </p>
-                  </div>
-
-                  <section className="summaryCard__section summaryCard__section--matchup" aria-label="Matchup">
                     <h3 className="summaryCard__title">
                       <span>{game.awayTeam}</span>
                       <span className="vs">@</span>
                       <span>{game.homeTeam}</span>
                     </h3>
+                    <p className="summaryCard__time">
+                      {isCompleted ? `Final · ${formatGameTimeEastern(game.date)}` : formatGameTimeEastern(game.date)}
+                    </p>
                   </section>
 
-                  <section className="summaryCard__section" aria-label="Supporting stats">
-                    <p className="summaryCard__sectionTitle">Supporting stats</p>
+                  <section className="summaryCard__section" aria-label="Starting pitchers">
+                    <p className="summaryCard__sectionTitle">Starting pitchers</p>
                     <div className="summaryStatStack">
-                      <div className="summaryStatLine">
-                        <span className="summaryStatLine__team">Probable pitchers</span>
-                      </div>
                       <div className="summaryStatLine">
                         <span className="summaryStatLine__team">{awayPitcherLabel}</span>
                         <span className="summaryStatLine__stats">
-                          W-L {formatPitcherRecord(awayPitcherStats)} • IP {formatPitcherInnings(awayPitcherStats)} • ERA {formatMetricValue(awayPitcherStats?.era)} • WHIP {formatMetricValue(awayPitcherStats?.whip)}
+                          W-L {formatPitcherRecord(awayPitcherStats)} • IP {formatPitcherInnings(awayPitcherStats)} • ERA {formatMetricValue(awayPitcherStats?.era)} • WHIP {formatMetricValue(awayPitcherStats?.whip)} • FIP {formatMetricValue(awayPitcherStats?.fip)} • xERA {formatMetricValue(awayPitcherStats?.xera)}
                         </span>
                       </div>
                       <div className="summaryStatLine">
                         <span className="summaryStatLine__team">{homePitcherLabel}</span>
                         <span className="summaryStatLine__stats">
-                          W-L {formatPitcherRecord(homePitcherStats)} • IP {formatPitcherInnings(homePitcherStats)} • ERA {formatMetricValue(homePitcherStats?.era)} • WHIP {formatMetricValue(homePitcherStats?.whip)}
+                          W-L {formatPitcherRecord(homePitcherStats)} • IP {formatPitcherInnings(homePitcherStats)} • ERA {formatMetricValue(homePitcherStats?.era)} • WHIP {formatMetricValue(homePitcherStats?.whip)} • FIP {formatMetricValue(homePitcherStats?.fip)} • xERA {formatMetricValue(homePitcherStats?.xera)}
                         </span>
                       </div>
                     </div>
@@ -1114,7 +1104,9 @@ export default function Home({ dashboard, isSlatePreview = false, sessionExpires
                         { label: "Bet type", value: formatBetTypeLabel(betType) },
                         { label: isCompleted ? "Pregame pick" : "Recommendation", value: recommendedSide },
                         { label: isCompleted ? "Last captured odds" : "Best odds", value: formatBestOddsSummary(game) },
-                        { label: "Model fair odds", value: fairOddsSummary }
+                        { label: "DraftKings", value: oddsComparison.draftKingsOdds },
+                        { label: "FanDuel", value: oddsComparison.fanDuelOdds },
+                        { label: "Model fair odds", value: oddsComparison.modelOdds }
                       ]}
                     />
                   </section>
@@ -1503,18 +1495,14 @@ export default function Home({ dashboard, isSlatePreview = false, sessionExpires
           color: #fca5a5;
         }
 
-        .summaryGrid {
-          grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-        }
-
         .summaryCard {
           padding: 22px;
           border-radius: 22px;
           border: 1px solid rgba(148, 163, 184, 0.16);
           background: rgba(15, 23, 42, 0.7);
-          display: flex;
-          flex-direction: column;
-          gap: 16px;
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 1.35fr);
+          gap: 20px;
           overflow-wrap: anywhere;
           cursor: pointer;
           transition: transform 0.2s ease, border-color 0.2s ease, background 0.2s ease;
@@ -1531,7 +1519,6 @@ export default function Home({ dashboard, isSlatePreview = false, sessionExpires
           outline-offset: 2px;
         }
 
-        .summaryCard__header,
         .gameCard__header,
         .detailCard__row,
         .contentBlock__header {
@@ -1582,11 +1569,6 @@ export default function Home({ dashboard, isSlatePreview = false, sessionExpires
           grid-template-columns: repeat(2, minmax(0, 1fr));
         }
 
-        .summaryCard__header {
-          align-items: center;
-          gap: 12px;
-        }
-
         .summaryCard__headerBadges {
           display: flex;
           flex-wrap: wrap;
@@ -1598,21 +1580,20 @@ export default function Home({ dashboard, isSlatePreview = false, sessionExpires
           font-size: 0.86rem;
           line-height: 1.45;
           color: #cbd5e1;
-          text-align: right;
         }
 
         .summaryCard__section {
           display: flex;
           flex-direction: column;
           gap: 10px;
-          padding-top: 12px;
-          border-top: 1px solid rgba(148, 163, 184, 0.14);
+          min-width: 0;
+          padding-left: 20px;
+          border-left: 1px solid rgba(148, 163, 184, 0.14);
         }
 
         .summaryCard__section--matchup {
-          padding-top: 0;
-          border-top: 0;
-          gap: 8px;
+          padding-left: 0;
+          border-left: 0;
         }
 
         .summaryCard__sectionTitle {
@@ -2158,7 +2139,6 @@ export default function Home({ dashboard, isSlatePreview = false, sessionExpires
 
         @media (max-width: 900px) {
           .sectionIntro,
-          .summaryCard__header,
           .gameCard__header,
           .contentBlock__header,
           .detailCard__row,
@@ -2182,8 +2162,15 @@ export default function Home({ dashboard, isSlatePreview = false, sessionExpires
             justify-content: flex-start;
           }
 
-          .summaryCard__time {
-            text-align: left;
+          .summaryCard {
+            grid-template-columns: 1fr;
+            gap: 14px;
+          }
+
+          .summaryCard__section:not(.summaryCard__section--matchup) {
+            padding: 12px 0 0;
+            border-left: 0;
+            border-top: 1px solid rgba(148, 163, 184, 0.14);
           }
         }
 
