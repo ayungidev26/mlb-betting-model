@@ -271,15 +271,6 @@ function getOddsComparison(game) {
   }
 }
 
-function formatBestOddsSummary(game) {
-  const sportsbook = game?.bestSportsbookName || game?.sportsbookName || game?.bestSportsbook || game?.sportsbook || "Sportsbook unavailable"
-  const odds = typeof game?.bestOdds === "number"
-    ? formatMoneyline(game.bestOdds)
-    : "N/A"
-
-  return `${sportsbook} (${odds})`
-}
-
 function getGameIdentifier(game, index = 0) {
   return game?.matchKey || game?.gameId || `${game?.homeTeam}-${game?.awayTeam}-${index}`
 }
@@ -365,16 +356,70 @@ function InfoList({ items }) {
   )
 }
 
-function SummaryInfoList({ items }) {
+function StartingPitcherTable({ game }) {
+  const away = game.pitcherModel?.away?.stats
+  const home = game.pitcherModel?.home?.stats
+  const rows = [
+    ["W–L", formatPitcherRecord(away), formatPitcherRecord(home)],
+    ["IP", formatPitcherInnings(away), formatPitcherInnings(home)],
+    ...["ERA", "WHIP", "FIP", "xERA"].map((label) => {
+      const key = label.toLowerCase()
+      return [label, formatMetricValue(away?.[key]), formatMetricValue(home?.[key])]
+    })
+  ]
+
   return (
-    <dl className="summaryInfoList">
-      {items.map((item) => (
-        <div className="summaryInfoList__item" key={item.label}>
-          <dt className="summaryInfoList__label">{item.label}</dt>
-          <dd className="summaryInfoList__value">{item.value}</dd>
-        </div>
-      ))}
-    </dl>
+    <>
+      <table className="starterTable">
+        <caption>Starting pitchers</caption>
+        <thead>
+          <tr>
+            <th scope="col">Stat</th>
+            <th scope="col">{game.awayPitcher || "Away TBD"}</th>
+            <th scope="col">{game.homePitcher || "Home TBD"}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(([label, awayValue, homeValue]) => (
+            <tr key={label}>
+              <th scope="row">{label}</th>
+              <td>{awayValue}</td>
+              <td>{homeValue}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <style jsx>{`
+        .starterTable {
+          width: 100%;
+          border-collapse: collapse;
+          overflow-wrap: anywhere;
+          font-size: 0.875rem;
+        }
+
+        caption {
+          padding-bottom: 6px;
+          text-align: left;
+          color: #cbd5e1;
+          font-weight: 700;
+        }
+
+        th, td {
+          padding: 3px 6px;
+          border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+          text-align: center;
+        }
+
+        th:first-child {
+          text-align: left;
+          color: #a9bbd3;
+        }
+
+        td {
+          font-variant-numeric: tabular-nums;
+        }
+      `}</style>
+    </>
   )
 }
 
@@ -403,6 +448,7 @@ function MoneylineTable({ game }) {
             return Number.isFinite(price) && Math.abs(price) >= 100 ? price : null
           })
           const bestPrice = Math.max(...prices.map((price) => price ?? -Infinity))
+          const isPick = team === game.recommendedBet && game.recommendation !== "Pass"
           const fairOdds = probabilityToMoneyline(game[`${side}WinProbability`])
 
           return (
@@ -410,7 +456,7 @@ function MoneylineTable({ game }) {
               <th scope="row">{team}</th>
               {books.map(({ key }, index) => {
                 const price = prices[index]
-                const isBest = price === bestPrice
+                const isBest = isPick && price === bestPrice
                 return (
                   <td key={key} className={isBest ? "moneylineTable__best" : undefined}>
                     {price === null ? <abbr title="Unavailable">N/A</abbr> : formatMoneyline(price)}
@@ -1100,15 +1146,6 @@ export default function Home({ dashboard, isSlatePreview = false, sessionExpires
             {topPlays.map((game, index) => {
               const gameIdentifier = getGameIdentifier(game, index)
               const edgeTier = getEdgeTier(game.edge)
-              const betType = getGameBetType(game)
-              const awayPitcherStats = game.pitcherModel?.away?.stats || null
-              const homePitcherStats = game.pitcherModel?.home?.stats || null
-              const awayPitcherLabel = game.awayPitcher
-                ? `SP ${game.awayPitcher} - ${game.awayTeam}`
-                : `${game.awayTeam} · Starter TBD`
-              const homePitcherLabel = game.homePitcher
-                ? `SP ${game.homePitcher} - ${game.homeTeam}`
-                : `${game.homeTeam} · Starter TBD`
               const isCompleted = game.lifecycle === "completed"
 
               return (
@@ -1141,34 +1178,13 @@ export default function Home({ dashboard, isSlatePreview = false, sessionExpires
                     </p>
                   </section>
 
-                  <section className="summaryCard__section" aria-label="Starting pitchers">
-                    <p className="summaryCard__sectionTitle">Starting pitchers</p>
-                    <div className="summaryStatStack">
-                      <div className="summaryStatLine">
-                        <span className="summaryStatLine__team">{awayPitcherLabel}</span>
-                        <span className="summaryStatLine__stats">
-                          W-L {formatPitcherRecord(awayPitcherStats)} • IP {formatPitcherInnings(awayPitcherStats)} • ERA {formatMetricValue(awayPitcherStats?.era)} • WHIP {formatMetricValue(awayPitcherStats?.whip)} • FIP {formatMetricValue(awayPitcherStats?.fip)} • xERA {formatMetricValue(awayPitcherStats?.xera)}
-                        </span>
-                      </div>
-                      <div className="summaryStatLine">
-                        <span className="summaryStatLine__team">{homePitcherLabel}</span>
-                        <span className="summaryStatLine__stats">
-                          W-L {formatPitcherRecord(homePitcherStats)} • IP {formatPitcherInnings(homePitcherStats)} • ERA {formatMetricValue(homePitcherStats?.era)} • WHIP {formatMetricValue(homePitcherStats?.whip)} • FIP {formatMetricValue(homePitcherStats?.fip)} • xERA {formatMetricValue(homePitcherStats?.xera)}
-                        </span>
-                      </div>
-                    </div>
-                  </section>
+                  <div className="summaryCard__section">
+                    <StartingPitcherTable game={game} />
+                  </div>
 
-                  <section className="summaryCard__section" aria-label="Betting summary">
-                    <p className="summaryCard__sectionTitle">Betting summary</p>
+                  <div className="summaryCard__section">
                     <MoneylineTable game={game} />
-                    <SummaryInfoList
-                      items={[
-                        { label: "Bet type", value: formatBetTypeLabel(betType) },
-                        { label: isCompleted ? "Last captured odds" : "Best odds", value: formatBestOddsSummary(game) }
-                      ]}
-                    />
-                  </section>
+                  </div>
                 </article>
               )
             })}
@@ -1561,13 +1577,13 @@ export default function Home({ dashboard, isSlatePreview = false, sessionExpires
         }
 
         .summaryCard {
-          padding: 22px;
-          border-radius: 22px;
+          padding: 16px;
+          border-radius: 16px;
           border: 1px solid rgba(148, 163, 184, 0.16);
           background: rgba(15, 23, 42, 0.7);
           display: grid;
           grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 1.35fr);
-          gap: 20px;
+          gap: 16px;
           overflow-wrap: anywhere;
           cursor: pointer;
           transition: transform 0.2s ease, border-color 0.2s ease, background 0.2s ease;
@@ -1652,84 +1668,13 @@ export default function Home({ dashboard, isSlatePreview = false, sessionExpires
           flex-direction: column;
           gap: 10px;
           min-width: 0;
-          padding-left: 20px;
+          padding-left: 16px;
           border-left: 1px solid rgba(148, 163, 184, 0.14);
         }
 
         .summaryCard__section--matchup {
           padding-left: 0;
           border-left: 0;
-        }
-
-        .summaryCard__sectionTitle {
-          margin: 0;
-          font-size: 0.76rem;
-          letter-spacing: 0.08em;
-          text-transform: uppercase;
-          color: #94a3b8;
-          font-weight: 700;
-        }
-
-        .summaryStatStack {
-          display: grid;
-          gap: 10px;
-        }
-
-        .summaryStatLine {
-          display: grid;
-          gap: 4px;
-          min-width: 0;
-        }
-
-        .summaryStatLine__team {
-          font-size: 0.8rem;
-          font-weight: 700;
-          color: #e2e8f0;
-          line-height: 1.4;
-        }
-
-        .summaryStatLine__stats {
-          font-size: 0.9rem;
-          color: #94a3b8;
-          line-height: 1.55;
-          overflow-wrap: anywhere;
-        }
-
-        .summaryInfoList {
-          margin: 0;
-          display: grid;
-          grid-template-columns: repeat(2, minmax(0, 1fr));
-          gap: 10px 14px;
-        }
-
-        .summaryInfoList__item {
-          margin: 0;
-          min-width: 0;
-          padding: 10px 12px;
-          border-radius: 14px;
-          background: rgba(30, 41, 59, 0.6);
-          border: 1px solid rgba(148, 163, 184, 0.14);
-          display: grid;
-          gap: 6px;
-          align-content: start;
-        }
-
-        .summaryInfoList__label {
-          margin: 0;
-          font-size: 0.74rem;
-          font-weight: 700;
-          letter-spacing: 0.04em;
-          text-transform: uppercase;
-          color: #94a3b8;
-          line-height: 1.3;
-        }
-
-        .summaryInfoList__value {
-          margin: 0;
-          color: #f8fafc;
-          line-height: 1.5;
-          font-size: 0.92rem;
-          overflow-wrap: anywhere;
         }
 
         .gamesGrid {
@@ -2269,10 +2214,6 @@ export default function Home({ dashboard, isSlatePreview = false, sessionExpires
           .comparisonTable__team,
           .comparisonTable__value {
             font-size: 0.76rem;
-          }
-
-          .summaryInfoList {
-            grid-template-columns: 1fr;
           }
         }
       `}</style>
