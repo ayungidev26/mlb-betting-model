@@ -10,16 +10,25 @@ import { getSessionExpirationTimestamp, readSessionCookie } from "../lib/appAuth
 
 export async function getServerSideProps(context) {
   context.res.setHeader("Cache-Control", "private, no-store")
-  const [{ redis }, { loadDashboardSlate }] = await Promise.all([
-    import("../lib/upstash"),
-    import("../lib/dashboardSlate")
-  ])
-  const dashboard = await loadDashboardSlate(redis)
   const sessionToken = readSessionCookie(context.req?.headers?.cookie || "")
+  const isSlatePreview = context.query?.preview === "slate"
+  let dashboard
+
+  if (isSlatePreview) {
+    const { previewSlate } = await import("../lib/previewSlate")
+    dashboard = previewSlate
+  } else {
+    const [{ redis }, { loadDashboardSlate }] = await Promise.all([
+      import("../lib/upstash"),
+      import("../lib/dashboardSlate")
+    ])
+    dashboard = await loadDashboardSlate(redis)
+  }
 
   return {
     props: {
       dashboard,
+      isSlatePreview,
       sessionExpiresAt: getSessionExpirationTimestamp(sessionToken)
     }
   }
@@ -776,7 +785,7 @@ function EmptySlate({ status, season, closeout, nextRegularSeasonDate }) {
   )
 }
 
-export default function Home({ dashboard, sessionExpiresAt = null }) {
+export default function Home({ dashboard, isSlatePreview = false, sessionExpiresAt = null }) {
   const router = useRouter()
   const [viewModel, setViewModel] = useState(dashboard)
   const [isRefreshing, setIsRefreshing] = useState(false)
@@ -786,6 +795,7 @@ export default function Home({ dashboard, sessionExpiresAt = null }) {
     let request
     let dateKey = dashboard.dateKey
     setViewModel(dashboard)
+    if (isSlatePreview) return
 
     async function refresh() {
       request?.abort()
@@ -829,7 +839,7 @@ export default function Home({ dashboard, sessionExpiresAt = null }) {
       window.removeEventListener("focus", refresh)
       window.clearInterval(dateCheck)
     }
-  }, [dashboard])
+  }, [dashboard, isSlatePreview])
 
   const { slate, freshness, error } = viewModel
   const emptySlate = slate.status === "scheduled" ? null : slate
@@ -976,6 +986,12 @@ export default function Home({ dashboard, sessionExpiresAt = null }) {
           Stats
         </button>
       </nav>
+
+      {isSlatePreview && (
+        <p className="notice notice--info">
+          Test slate · Sample matchups, stats, and odds. <a href="/">Return to dashboard</a>
+        </p>
+      )}
 
       {isRefreshing && (
         <div className="notice notice--info" role="status" aria-live="polite">
