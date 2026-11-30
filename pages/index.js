@@ -249,10 +249,10 @@ function getBallparkAdjustmentSummary(details) {
 
 function MatchupSection({ title, children }) {
   return (
-    <details className="matchupSection">
-      <summary>{title}</summary>
+    <section className="matchupSection" aria-label={title}>
+      <h3>{title}</h3>
       <div className="matchupSection__body">{children}</div>
-    </details>
+    </section>
   )
 }
 
@@ -1520,10 +1520,15 @@ export default function Home({ dashboard, isSlatePreview = false, sessionExpires
           margin: 10px 0 0;
         }
 
-        .gameDetailsModal :global(.matchupSection > summary) {
-          padding: 12px;
-          font-weight: 700;
-          cursor: pointer;
+        .gameDetailsModal :global(.matchupSection > h3) {
+          margin: 0;
+          padding: 12px 12px 0;
+          font-size: 1rem;
+        }
+
+        .gameDetailsModal :global(.matchupSection__body) {
+          display: grid;
+          gap: 10px;
         }
 
         .gameDetailsModal :global(.detailCard) {
