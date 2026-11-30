@@ -72,7 +72,7 @@ function formatOffenseRatingValue(value) {
 function formatFactor(value) {
   return typeof value === "number"
     ? `${value.toFixed(2)}x`
-    : "1.00x"
+    : "N/A"
 }
 
 function formatClassification(value) {
@@ -84,18 +84,6 @@ function formatClassification(value) {
     .split("-")
     .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
     .join(" ")
-}
-
-function getParkClassificationTone(value) {
-  if (value === "pitcher-friendly") {
-    return "pitcher"
-  }
-
-  if (value === "hitter-friendly") {
-    return "hitter"
-  }
-
-  return "neutral"
 }
 
 function formatGameTimeEastern(value) {
@@ -185,39 +173,22 @@ function getBullpenLabel(rating) {
   }
 
   if (rating >= 100) {
-    return "Elite bullpen"
+    return "Elite"
   }
 
   if (rating >= 80) {
-    return "Above-average bullpen"
+    return "Above average"
   }
 
   if (rating >= 60) {
-    return "Stable bullpen"
+    return "Stable"
   }
 
   if (rating >= 40) {
-    return "Mixed bullpen form"
+    return "Mixed form"
   }
 
-  return "Volatile bullpen"
-}
-
-function getBullpenSummary(details) {
-  if (!details?.stats && typeof details?.rating !== "number") {
-    return "Bullpen data pending"
-  }
-
-  const stats = details?.stats || {}
-  const rating = typeof details?.rating === "number"
-    ? Math.round(details.rating)
-    : null
-
-  return [
-    rating !== null ? `${getBullpenLabel(details.rating)} (${rating})` : getBullpenLabel(details?.rating),
-    `ERA ${formatMetricValue(stats.era)}`,
-    `FIP ${formatMetricValue(stats.fip)}`
-  ].join(" • ")
+  return "Volatile"
 }
 
 function getOddsComparison(game) {
@@ -235,39 +206,12 @@ function getGameIdentifier(game, index = 0) {
   return game?.matchKey || game?.gameId || `${game?.homeTeam}-${game?.awayTeam}-${index}`
 }
 
-function getBallparkAdjustmentSummary(details) {
-  if (!details) {
-    return "Neutral park adjustment"
-  }
-
-  return [
-    `Expected runs ${formatMetricValue(details.expectedRuns)}`,
-    `Rating adj ${typeof details.ratingAdjustment === "number" ? (details.ratingAdjustment > 0 ? "+" : "") + details.ratingAdjustment.toFixed(1) : "0.0"}`,
-    `Handedness ${formatFactor(details.factors?.handednessFactor)}`
-  ].join(" • ")
-}
-
 function MatchupSection({ title, children }) {
   return (
     <section className="matchupSection" aria-label={title}>
       <h3>{title}</h3>
       <div className="matchupSection__body">{children}</div>
     </section>
-  )
-}
-
-function InfoList({ items }) {
-  return (
-    <div className="detailCard">
-      <div className="detailList">
-        {items.map((item) => (
-          <div className="detailList__item" key={item.label}>
-            <span className="detailList__label">{item.label}</span>
-            <span className="detailList__value">{item.value}</span>
-          </div>
-        ))}
-      </div>
-    </div>
   )
 }
 
@@ -287,28 +231,36 @@ function StartingPitcherTable({ game, includeProjection = false }) {
   ]
 
   return (
+    <MatchupStatTable
+      caption="Starting pitchers"
+      columns={[game.awayPitcher || "Away TBD", game.homePitcher || "Home TBD"]}
+      rows={rows}
+    />
+  )
+}
+
+function MatchupStatTable({ label, caption, columns, rows }) {
+  return (
     <>
-      <table className="starterTable">
-        <caption>Starting pitchers</caption>
+      <table className="matchupStatTable" aria-label={label}>
+        {caption && <caption>{caption}</caption>}
         <thead>
           <tr>
             <th scope="col">Stat</th>
-            <th scope="col">{game.awayPitcher || "Away TBD"}</th>
-            <th scope="col">{game.homePitcher || "Home TBD"}</th>
+            {columns.map((name, index) => <th key={index} scope="col">{name}</th>)}
           </tr>
         </thead>
         <tbody>
-          {rows.map(([label, awayValue, homeValue]) => (
+          {rows.map(([label, ...values]) => (
             <tr key={label}>
               <th scope="row">{label}</th>
-              <td>{awayValue}</td>
-              <td>{homeValue}</td>
+              {values.map((value, index) => <td key={index}>{value}</td>)}
             </tr>
           ))}
         </tbody>
       </table>
       <style jsx>{`
-        .starterTable {
+        .matchupStatTable {
           width: 100%;
           border-collapse: collapse;
           overflow-wrap: anywhere;
@@ -436,183 +388,64 @@ function MoneylineTable({ game }) {
   )
 }
 
-function ParkClassificationBadge({ classification }) {
-  const tone = getParkClassificationTone(classification)
+function LineupComparison({ game }) {
+  const offenses = [game.offenseModel?.away, game.offenseModel?.home]
+  const stats = offenses.map((offense) => offense?.stats?.overall)
+  const rows = [
+    ["Offense rating", ...offenses.map((offense) => formatOffenseRatingValue(offense?.rating))],
+    ["wRC+", ...stats.map((team) => formatMetricValue(team?.weightedRunsCreatedPlus, 1))],
+    ["OPS", ...stats.map((team) => formatMetricValue(team?.ops, 3))],
+    ["Power (ISO)", ...stats.map((team) => formatMetricValue(team?.isolatedPower, 3))],
+    ["Strikeout rate", ...stats.map((team) => formatOffenseRate(team?.strikeoutRate))],
+    ["Walk rate", ...stats.map((team) => formatOffenseRate(team?.walkRate))],
+    ["vs. starter hand", ...offenses.map((offense) => {
+      const derived = offense?.derived
+      const value = derived?.offenseVsHandedness
+      const split = formatMetricValue(value, value > 2 ? 1 : 3)
+      return derived?.opposingPitcherHand ? `${split} vs. ${derived.opposingPitcherHand}` : split
+    })],
+    ["Recent form", ...offenses.map((offense) => formatOffenseRatingValue(offense?.derived?.recentOffenseForm))]
+  ]
 
-  return (
-    <span className={`parkBadge parkBadge--${tone}`}>
-      {formatClassification(classification)}
-    </span>
-  )
+  return <MatchupStatTable label="Lineup comparison" columns={[game.awayTeam, game.homeTeam]} rows={rows} />
 }
 
-function BallparkPanel({ ballpark, venue }) {
-  const classification = ballpark?.classification || "neutral"
-  const parkName = ballpark?.venue || venue || "Unknown park"
+function BullpenComparison({ game }) {
+  const bullpens = [game.bullpenModel?.away, game.bullpenModel?.home]
+  const rows = [
+    ["Rating", ...bullpens.map((team) => formatMetricValue(team?.rating, 0))],
+    ["Assessment", ...bullpens.map((team) => Number.isFinite(team?.rating) ? getBullpenLabel(team.rating) : "N/A")],
+    ["ERA", ...bullpens.map((team) => formatMetricValue(team?.stats?.era))],
+    ["FIP", ...bullpens.map((team) => formatMetricValue(team?.stats?.fip))]
+  ]
 
-  return (
-    <div className="detailCard detailCard--compact ballparkPanel">
-      <div className="ballparkPanel__header">
-        <div>
-          <div className="ballparkPanel__eyebrowRow">
-            <span className="detailCard__eyebrow">Ballpark</span>
-            <span
-              className="ballparkPanel__info"
-              role="img"
-              aria-label="Ballpark factors info"
-              title="Park factors compare how a stadium changes scoring and home run output versus league average. 1.00x is neutral."
-            >
-              ⓘ
-            </span>
-          </div>
-          <h4 className="detailCard__title">{parkName}</h4>
-        </div>
-        <ParkClassificationBadge classification={classification} />
-      </div>
-
-      <div className="ballparkPanel__metrics" aria-label="Ballpark factor summary">
-        <div className="ballparkMetric">
-          <span className="ballparkMetric__label">Run factor</span>
-          <strong className="ballparkMetric__value">{formatFactor(ballpark?.runFactor)}</strong>
-        </div>
-        <div className="ballparkMetric">
-          <span className="ballparkMetric__label">Home run factor</span>
-          <strong className="ballparkMetric__value">{formatFactor(ballpark?.homeRunFactor)}</strong>
-        </div>
-      </div>
-    </div>
-  )
+  return <MatchupStatTable label="Bullpen comparison" columns={[game.awayTeam, game.homeTeam]} rows={rows} />
 }
 
-function OffenseComparison({ awayTeam, homeTeam, awayOffense, homeOffense }) {
-  const awayStats = awayOffense?.stats?.overall || null
-  const homeStats = homeOffense?.stats?.overall || null
-  const awayDerived = awayOffense?.derived || null
-  const homeDerived = homeOffense?.derived || null
-  const buildBarComparison = (awayRaw, homeRaw) => {
-    const awayNumber = typeof awayRaw === "number" && Number.isFinite(awayRaw) ? awayRaw : null
-    const homeNumber = typeof homeRaw === "number" && Number.isFinite(homeRaw) ? homeRaw : null
-
-    if (awayNumber === null || homeNumber === null) {
-      return null
-    }
-
-    const strongestValue = Math.max(awayNumber, homeNumber)
-    if (strongestValue <= 0) {
-      return {
-        awayWidth: 0,
-        homeWidth: 0,
-        awayIsStronger: false,
-        homeIsStronger: false
-      }
-    }
-
-    return {
-      awayWidth: (awayNumber / strongestValue) * 100,
-      homeWidth: (homeNumber / strongestValue) * 100,
-      awayIsStronger: awayNumber > homeNumber,
-      homeIsStronger: homeNumber > awayNumber
-    }
-  }
-
-  const comparisonRows = [
-    {
-      label: "Offense Rating",
-      awayValue: formatOffenseRatingValue(awayOffense?.rating),
-      homeValue: formatOffenseRatingValue(homeOffense?.rating)
-    },
-    {
-      label: "wRC+",
-      awayValue: formatMetricValue(awayStats?.weightedRunsCreatedPlus, 1),
-      homeValue: formatMetricValue(homeStats?.weightedRunsCreatedPlus, 1),
-      barComparison: buildBarComparison(awayStats?.weightedRunsCreatedPlus, homeStats?.weightedRunsCreatedPlus)
-    },
-    {
-      label: "OPS",
-      awayValue: formatMetricValue(awayStats?.ops, 3),
-      homeValue: formatMetricValue(homeStats?.ops, 3),
-      barComparison: buildBarComparison(awayStats?.ops, homeStats?.ops)
-    },
-    {
-      label: "Power (ISO)",
-      awayValue: formatMetricValue(awayStats?.isolatedPower, 3),
-      homeValue: formatMetricValue(homeStats?.isolatedPower, 3),
-      barComparison: buildBarComparison(awayStats?.isolatedPower, homeStats?.isolatedPower)
-    },
-    {
-      label: "Plate Discipline (K% / BB%)",
-      awayValue: `${formatOffenseRate(awayStats?.strikeoutRate)} / ${formatOffenseRate(awayStats?.walkRate)}`,
-      homeValue: `${formatOffenseRate(homeStats?.strikeoutRate)} / ${formatOffenseRate(homeStats?.walkRate)}`
-    }
+function BallparkFactors({ game }) {
+  const { ballpark } = game
+  const venueRows = [
+    ["Scoring profile", ballpark?.classification ? formatClassification(ballpark.classification) : "N/A"],
+    ["Runs", formatFactor(ballpark?.runFactor)],
+    ["Home runs", formatFactor(ballpark?.homeRunFactor)],
+    ["Left-handed hitters", formatFactor(ballpark?.leftHandedHitterFactor)],
+    ["Right-handed hitters", formatFactor(ballpark?.rightHandedHitterFactor)]
+  ]
+  const parkModels = [game.ballparkModel?.away, game.ballparkModel?.home]
+  const impactRows = [
+    ["Expected runs", ...parkModels.map((team) => formatMetricValue(team?.expectedRuns))],
+    ["Rating adjustment", ...parkModels.map((team) => {
+      const adjustment = team?.ratingAdjustment
+      return `${adjustment > 0 ? "+" : ""}${formatMetricValue(adjustment, 1)}`
+    })],
+    ["Handedness factor", ...parkModels.map((team) => formatFactor(team?.factors?.handednessFactor))]
   ]
 
   return (
-    <div className="detailCard detailCard--comparison">
-      <div className="comparisonTable" role="table" aria-label="Team offense comparison">
-        <div className="comparisonTable__header" role="row">
-          <span className="comparisonTable__spacer" aria-hidden="true" />
-          <span className="comparisonTable__team" role="columnheader">{awayTeam}</span>
-          <span className="comparisonTable__team" role="columnheader">{homeTeam}</span>
-        </div>
-
-        <div className="comparisonTable__body" role="rowgroup">
-          {comparisonRows.map((row) => (
-            <div className="comparisonTable__row" role="row" key={row.label}>
-              <span className="comparisonTable__label" role="rowheader">{row.label}</span>
-              <strong
-                className={`comparisonTable__value${row.barComparison?.awayIsStronger ? " comparisonTable__value--stronger" : ""}`}
-                role="cell"
-              >
-                <span className="comparisonTable__valueText">{row.awayValue}</span>
-                {row.barComparison ? (
-                  <span className="comparisonTable__barTrack" aria-hidden="true">
-                    <span
-                      className={`comparisonTable__barFill${row.barComparison.awayIsStronger ? " comparisonTable__barFill--stronger" : ""}`}
-                      style={{ width: `${row.barComparison.awayWidth}%` }}
-                    />
-                  </span>
-                ) : null}
-              </strong>
-              <strong
-                className={`comparisonTable__value${row.barComparison?.homeIsStronger ? " comparisonTable__value--stronger" : ""}`}
-                role="cell"
-              >
-                <span className="comparisonTable__valueText">{row.homeValue}</span>
-                {row.barComparison ? (
-                  <span className="comparisonTable__barTrack" aria-hidden="true">
-                    <span
-                      className={`comparisonTable__barFill${row.barComparison.homeIsStronger ? " comparisonTable__barFill--stronger" : ""}`}
-                      style={{ width: `${row.barComparison.homeWidth}%` }}
-                    />
-                  </span>
-                ) : null}
-              </strong>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      <div className="comparisonHighlights" aria-label="Additional offense context">
-        <div className="comparisonHighlights__item">
-          <span className="detailCard__eyebrow">{awayTeam} split</span>
-          <p className="detailCard__copy">
-            vs {awayDerived?.opposingPitcherHand || "?"}: {formatMetricValue(
-              awayDerived?.offenseVsHandedness,
-              awayDerived?.offenseVsHandedness > 2 ? 1 : 3
-            )} • Recent form {formatOffenseRatingValue(awayDerived?.recentOffenseForm)}
-          </p>
-        </div>
-        <div className="comparisonHighlights__item">
-          <span className="detailCard__eyebrow">{homeTeam} split</span>
-          <p className="detailCard__copy">
-            vs {homeDerived?.opposingPitcherHand || "?"}: {formatMetricValue(
-              homeDerived?.offenseVsHandedness,
-              homeDerived?.offenseVsHandedness > 2 ? 1 : 3
-            )} • Recent form {formatOffenseRatingValue(homeDerived?.recentOffenseForm)}
-          </p>
-        </div>
-      </div>
-    </div>
+    <>
+      <MatchupStatTable caption={ballpark?.venue || game.venue || "Venue unavailable"} columns={["Factor"]} rows={venueRows} />
+      <MatchupStatTable caption="Projected team impact" columns={[game.awayTeam, game.homeTeam]} rows={impactRows} />
+    </>
   )
 }
 
@@ -645,34 +478,16 @@ function GameDetailCard({ game }) {
 
       <div className="matchupDetails__analysis">
         <MatchupSection title="Lineup comparison">
-          <OffenseComparison
-            awayTeam={game.awayTeam}
-            homeTeam={game.homeTeam}
-            awayOffense={game.offenseModel?.away}
-            homeOffense={game.offenseModel?.home}
-          />
+          <LineupComparison game={game} />
         </MatchupSection>
 
         <div className="matchupDetails__context">
           <MatchupSection title="Bullpen comparison">
-            <InfoList
-              items={[
-                { label: game.awayTeam, value: getBullpenSummary(game.bullpenModel?.away) },
-                { label: game.homeTeam, value: getBullpenSummary(game.bullpenModel?.home) }
-              ]}
-            />
+            <BullpenComparison game={game} />
           </MatchupSection>
 
           <MatchupSection title="Ballpark factors">
-            <BallparkPanel ballpark={game.ballpark} venue={game.venue} />
-            <InfoList
-              items={[
-                { label: `${game.awayTeam} park impact`, value: getBallparkAdjustmentSummary(game.ballparkModel?.away) },
-                { label: `${game.homeTeam} park impact`, value: getBallparkAdjustmentSummary(game.ballparkModel?.home) },
-                { label: "Left-handed hitter factor", value: formatFactor(game.ballpark?.leftHandedHitterFactor) },
-                { label: "Right-handed hitter factor", value: formatFactor(game.ballpark?.rightHandedHitterFactor) }
-              ]}
-            />
+            <BallparkFactors game={game} />
           </MatchupSection>
         </div>
       </div>
@@ -1104,7 +919,6 @@ export default function Home({ dashboard, isSlatePreview = false, sessionExpires
         .shellCard,
         .emptyState,
         .notice,
-        .gameDetailsModal :global(.detailCard),
         .filterControl__select,
         .tag {
           box-sizing: border-box;
@@ -1174,7 +988,6 @@ export default function Home({ dashboard, isSlatePreview = false, sessionExpires
         }
 
         .eyebrow,
-        .gameDetailsModal :global(.detailCard__eyebrow),
         .filterControl__label {
           margin: 0;
           font-size: 0.74rem;
@@ -1195,7 +1008,6 @@ export default function Home({ dashboard, isSlatePreview = false, sessionExpires
         .hero__summaryLine,
         .hero__copy,
         .sectionIntro__copy,
-        .gameDetailsModal :global(.detailCard__copy),
         .emptyState__copy,
         .summaryCard__meta {
           color: #94a3b8;
@@ -1542,250 +1354,6 @@ export default function Home({ dashboard, isSlatePreview = false, sessionExpires
           gap: 10px;
         }
 
-        .gameDetailsModal :global(.detailCard) {
-          min-width: 0;
-          overflow-wrap: anywhere;
-        }
-
-        .gameDetailsModal :global(.detailCard--compact) {
-          display: flex;
-          flex-direction: column;
-          gap: 8px;
-        }
-
-        .gameDetailsModal :global(.detailCard__title) {
-          margin-bottom: 0;
-          color: #f8fafc;
-        }
-
-        .gameDetailsModal :global(.detailCard__title) {
-          font-size: 1.05rem;
-        }
-
-        .gameDetailsModal :global(.detailCard--comparison) {
-          display: flex;
-          flex-direction: column;
-          gap: 14px;
-        }
-
-        .gameDetailsModal :global(.ballparkPanel) {
-          gap: 16px;
-        }
-
-        .gameDetailsModal :global(.ballparkPanel__header),
-        .gameDetailsModal :global(.ballparkPanel__eyebrowRow),
-        .gameDetailsModal :global(.ballparkPanel__metrics) {
-          display: flex;
-        }
-
-        .gameDetailsModal :global(.ballparkPanel__header) {
-          justify-content: space-between;
-          gap: 10px;
-          align-items: flex-start;
-        }
-
-        .gameDetailsModal :global(.ballparkPanel__eyebrowRow) {
-          align-items: center;
-          gap: 8px;
-          margin-bottom: 8px;
-        }
-
-        .gameDetailsModal :global(.ballparkPanel__info) {
-          display: inline-flex;
-          align-items: center;
-          justify-content: center;
-          width: 20px;
-          height: 20px;
-          border-radius: 999px;
-          border: 1px solid rgba(148, 163, 184, 0.22);
-          color: #cbd5e1;
-          font-size: 0.78rem;
-          cursor: help;
-        }
-
-        .gameDetailsModal :global(.ballparkPanel__metrics) {
-          gap: 10px;
-          flex-wrap: wrap;
-        }
-
-        .gameDetailsModal :global(.ballparkMetric) {
-          flex: 1 1 140px;
-          min-width: 0;
-          padding: 12px 14px;
-          border-radius: 14px;
-          background: rgba(15, 23, 42, 0.72);
-          border: 1px solid rgba(148, 163, 184, 0.12);
-          display: grid;
-          gap: 6px;
-        }
-
-        .gameDetailsModal :global(.ballparkMetric__label) {
-          font-size: 0.76rem;
-          font-weight: 700;
-          letter-spacing: 0.06em;
-          text-transform: uppercase;
-          color: #94a3b8;
-        }
-
-        .gameDetailsModal :global(.ballparkMetric__value) {
-          color: #f8fafc;
-          font-size: 1rem;
-        }
-
-        .gameDetailsModal :global(.parkBadge) {
-          display: inline-flex;
-          align-items: center;
-          justify-content: center;
-          min-height: 34px;
-          padding: 8px 12px;
-          border-radius: 999px;
-          font-size: 0.8rem;
-          font-weight: 800;
-          white-space: nowrap;
-          border: 1px solid transparent;
-        }
-
-        .gameDetailsModal :global(.parkBadge--pitcher) {
-          background: rgba(20, 83, 45, 0.28);
-          border-color: rgba(74, 222, 128, 0.32);
-          color: #86efac;
-        }
-
-        .gameDetailsModal :global(.parkBadge--neutral) {
-          background: rgba(51, 65, 85, 0.56);
-          border-color: rgba(148, 163, 184, 0.22);
-          color: #e2e8f0;
-        }
-
-        .gameDetailsModal :global(.parkBadge--hitter) {
-          background: rgba(154, 52, 18, 0.32);
-          border-color: rgba(251, 146, 60, 0.34);
-          color: #fdba74;
-        }
-
-        .gameDetailsModal :global(.comparisonTable),
-        .gameDetailsModal :global(.comparisonTable__body) {
-          display: grid;
-          gap: 10px;
-        }
-
-        .gameDetailsModal :global(.comparisonTable__header),
-        .gameDetailsModal :global(.comparisonTable__row) {
-          display: grid;
-          grid-template-columns: minmax(120px, 1.2fr) repeat(2, minmax(0, 1fr));
-          gap: 10px;
-          align-items: center;
-        }
-
-        .gameDetailsModal :global(.comparisonTable__header) {
-          padding-bottom: 10px;
-          border-bottom: 1px solid rgba(148, 163, 184, 0.14);
-        }
-
-        .gameDetailsModal :global(.comparisonTable__row) {
-          padding: 4px 0;
-          border-bottom: 1px solid rgba(148, 163, 184, 0.08);
-        }
-
-        .gameDetailsModal :global(.comparisonTable__row:last-child) {
-          border-bottom: 0;
-          padding-bottom: 0;
-        }
-
-        .gameDetailsModal :global(.comparisonTable__spacer),
-        .gameDetailsModal :global(.comparisonTable__label) {
-          color: #cbd5e1;
-          font-size: 0.8rem;
-          line-height: 1.4;
-        }
-
-        .gameDetailsModal :global(.comparisonTable__team) {
-          font-size: 0.82rem;
-          font-weight: 800;
-          color: #f8fafc;
-          text-align: center;
-        }
-
-        .gameDetailsModal :global(.comparisonTable__value) {
-          display: flex;
-          flex-direction: column;
-          justify-content: center;
-          align-items: stretch;
-          padding: 4px 6px;
-          border-radius: 8px;
-          background: rgba(15, 23, 42, 0.72);
-          border: 1px solid rgba(148, 163, 184, 0.12);
-          color: #f8fafc;
-          font-size: 0.9rem;
-          text-align: center;
-          gap: 6px;
-        }
-
-        .gameDetailsModal :global(.comparisonTable__valueText) {
-          display: block;
-        }
-
-        .gameDetailsModal :global(.comparisonTable__value--stronger) {
-          border-color: rgba(59, 130, 246, 0.55);
-          box-shadow: inset 0 0 0 1px rgba(59, 130, 246, 0.18);
-        }
-
-        .gameDetailsModal :global(.comparisonTable__barTrack) {
-          display: block;
-          width: 100%;
-          height: 4px;
-          border-radius: 999px;
-          background: rgba(148, 163, 184, 0.22);
-          overflow: hidden;
-        }
-
-        .gameDetailsModal :global(.comparisonTable__barFill) {
-          display: block;
-          height: 100%;
-          border-radius: inherit;
-          background: rgba(148, 163, 184, 0.58);
-        }
-
-        .gameDetailsModal :global(.comparisonTable__barFill--stronger) {
-          background: linear-gradient(90deg, #38bdf8, #3b82f6);
-        }
-
-        .gameDetailsModal :global(.comparisonHighlights) {
-          display: grid;
-          grid-template-columns: repeat(2, minmax(0, 1fr));
-          gap: 10px;
-          padding-top: 2px;
-        }
-
-        .gameDetailsModal :global(.comparisonHighlights__item) {
-          padding-top: 6px;
-          border-top: 1px solid rgba(148, 163, 184, 0.1);
-        }
-
-        .gameDetailsModal :global(.detailList) {
-          display: grid;
-          gap: 10px;
-        }
-
-        .gameDetailsModal :global(.detailList__item) {
-          display: grid;
-          grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
-          align-items: baseline;
-          gap: 8px;
-        }
-
-        .gameDetailsModal :global(.detailList__label) {
-          font-size: 0.8rem;
-          font-weight: 700;
-          color: #e2e8f0;
-        }
-
-        .gameDetailsModal :global(.detailList__value) {
-          color: #94a3b8;
-          line-height: 1.55;
-          font-size: 0.92rem;
-        }
-
         .emptyState {
           padding: 32px 28px;
           text-align: center;
@@ -1864,17 +1432,9 @@ export default function Home({ dashboard, isSlatePreview = false, sessionExpires
           }
 
           .sectionIntro,
-          .gameDetailsModal :global(.ballparkPanel__header) {
-            flex-direction: column;
-          }
-
           .hero__stats,
           .hero__kpis,
           .filterGrid,
-          .gameDetailsModal :global(.comparisonHighlights) {
-            grid-template-columns: 1fr;
-          }
-
           .topNav {
             padding: 10px 12px;
           }
@@ -1904,18 +1464,6 @@ export default function Home({ dashboard, isSlatePreview = false, sessionExpires
 
           .gameDetailsModal :global(.matchupDetails__overview) {
             grid-template-columns: minmax(0, 1fr);
-          }
-
-          .gameDetailsModal :global(.comparisonTable__header),
-          .gameDetailsModal :global(.comparisonTable__row) {
-            grid-template-columns: minmax(92px, 1fr) repeat(2, minmax(0, 1fr));
-            gap: 8px;
-          }
-
-          .gameDetailsModal :global(.comparisonTable__label),
-          .gameDetailsModal :global(.comparisonTable__team),
-          .gameDetailsModal :global(.comparisonTable__value) {
-            font-size: 0.76rem;
           }
         }
       `}</style>
