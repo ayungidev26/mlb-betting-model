@@ -286,12 +286,6 @@ function getOddsComparison(game) {
       ? formatMoneyline(game.bestOdds)
       : "N/A",
     bestSportsbook: bestSportsbookName || "Sportsbook unavailable",
-    draftKingsOdds: typeof game?.draftKingsOdds === "number"
-      ? formatMoneyline(game.draftKingsOdds)
-      : "Unavailable",
-    fanDuelOdds: typeof game?.fanDuelOdds === "number"
-      ? formatMoneyline(game.fanDuelOdds)
-      : "Unavailable",
     modelOdds: modelOdds !== null
       ? formatMoneyline(modelOdds)
       : "N/A"
@@ -402,6 +396,96 @@ function SummaryInfoList({ items }) {
         </div>
       ))}
     </dl>
+  )
+}
+
+function MoneylineTable({ game }) {
+  const books = [
+    { key: "draftKings", name: "DraftKings", legacyOdds: game.draftKingsOdds },
+    { key: "fanDuel", name: "FanDuel", legacyOdds: game.fanDuelOdds }
+  ]
+
+  return (
+    <table className="moneylineTable">
+      <caption>{game.lifecycle === "completed" ? "Last captured moneylines" : "Sportsbook moneylines"}</caption>
+      <thead>
+        <tr>
+          <th scope="col">Team</th>
+          {books.map(({ key, name }) => <th key={key} scope="col">{name}</th>)}
+        </tr>
+      </thead>
+      <tbody>
+        {["away", "home"].map((side) => {
+          const team = game[`${side}Team`]
+          const prices = books.map(({ key, legacyOdds }) => {
+            const price = game.teamMoneylines?.[side]?.[key] ??
+              (team === game.recommendedBet ? legacyOdds : null)
+            return Number.isFinite(price) && Math.abs(price) >= 100 ? price : null
+          })
+          const bestPrice = Math.max(...prices.map((price) => price ?? -Infinity))
+
+          return (
+            <tr key={side}>
+              <th scope="row">{team}</th>
+              {books.map(({ key }, index) => {
+                const price = prices[index]
+                const isBest = price === bestPrice
+                return (
+                  <td key={key} className={isBest ? "moneylineTable__best" : undefined}>
+                    {price === null ? <abbr title="Unavailable">N/A</abbr> : formatMoneyline(price)}
+                    {isBest && <span className="moneylineTable__label">Best</span>}
+                  </td>
+                )
+              })}
+            </tr>
+          )
+        })}
+      </tbody>
+      <style jsx>{`
+        .moneylineTable {
+          width: 100%;
+          border-collapse: collapse;
+          font-size: 0.875rem;
+        }
+
+        caption {
+          padding-bottom: 6px;
+          text-align: left;
+          color: #cbd5e1;
+          font-weight: 700;
+        }
+
+        th, td {
+          padding: 8px 6px;
+          border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+          text-align: center;
+          vertical-align: middle;
+        }
+
+        th:first-child {
+          text-align: left;
+        }
+
+        thead th {
+          color: #cbd5e1;
+        }
+
+        td {
+          font-variant-numeric: tabular-nums;
+        }
+
+        .moneylineTable__best {
+          background: rgba(20, 83, 45, 0.44);
+          color: #bbf7d0;
+          font-weight: 700;
+        }
+
+        .moneylineTable__label {
+          display: block;
+          font-size: 0.75rem;
+        }
+      `}</style>
+    </table>
   )
 }
 
@@ -711,11 +795,11 @@ function GameDetailCard({ game, edgeTier, recommendedSide, betType, index = 0 })
               </p>
             </div>
 
+            <MoneylineTable game={game} />
+
             <div className="metricGrid">
               <DashboardStat label="Model edge" value={formatEdge(game.edge)} emphasis tone={edgeTier.tone} />
               <DashboardStat label={isCompleted ? "Last captured odds" : "Best odds"} value={oddsComparison.bestOdds} tone={edgeTier.tone} />
-              <DashboardStat label="DraftKings" value={oddsComparison.draftKingsOdds} tone="muted" />
-              <DashboardStat label="FanDuel" value={oddsComparison.fanDuelOdds} tone="muted" />
               <DashboardStat label="Fair odds" value={oddsComparison.modelOdds} tone="muted" />
               <DashboardStat label={isCompleted ? "Pregame pick" : "Recommendation"} value={game.recommendation || recommendedSide} tone={edgeTier.tone} />
             </div>
@@ -1098,14 +1182,13 @@ export default function Home({ dashboard, isSlatePreview = false, sessionExpires
 
                   <section className="summaryCard__section" aria-label="Betting summary">
                     <p className="summaryCard__sectionTitle">Betting summary</p>
+                    <MoneylineTable game={game} />
                     <SummaryInfoList
                       items={[
                         { label: "Edge", value: formatEdge(game.edge) },
                         { label: "Bet type", value: formatBetTypeLabel(betType) },
                         { label: isCompleted ? "Pregame pick" : "Recommendation", value: recommendedSide },
                         { label: isCompleted ? "Last captured odds" : "Best odds", value: formatBestOddsSummary(game) },
-                        { label: "DraftKings", value: oddsComparison.draftKingsOdds },
-                        { label: "FanDuel", value: oddsComparison.fanDuelOdds },
                         { label: "Model fair odds", value: oddsComparison.modelOdds }
                       ]}
                     />
