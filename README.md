@@ -404,6 +404,10 @@ npm run dev
 
 Open `http://localhost:3000`, then sign in at `/login` with `APP_PASSWORD`.
 
+### Preview Today's Games
+
+Sign in and open [the test slate](http://localhost:3000/?preview=slate). The preview uses the regular dashboard cards and matchup details with sample games, stats, and odds. It only needs the app password and session signing secret for local sign-in. It skips Redis and stays on the sample slate across focus changes and date rollovers. Select **Return to dashboard** to leave the preview.
+
 ### First-time data bootstrap (required)
 
 `runModel` depends on team ratings in Redis (`mlb:ratings:teams`).
