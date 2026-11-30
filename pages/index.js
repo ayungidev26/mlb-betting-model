@@ -1,10 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useRouter } from "next/router"
 import SeasonRecap, { formatSeasonDate } from "../components/SeasonRecap"
 
-import {
-  getGameBetType
-} from "../lib/gameFilters"
 import { getEasternDateKey } from "../lib/cronSchedule"
 import { getSessionExpirationTimestamp, readSessionCookie } from "../lib/appAuth"
 
@@ -101,20 +98,6 @@ function getParkClassificationTone(value) {
   return "neutral"
 }
 
-function formatGameTime(value) {
-  if (!value) {
-    return "Time TBD"
-  }
-
-  return new Date(value).toLocaleString("en-US", {
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit"
-  })
-}
-
 function formatGameTimeEastern(value) {
   if (!value) {
     return "Time TBD (ET)"
@@ -137,17 +120,6 @@ function formatTodayHeadingDate(dateKey) {
     day: "numeric",
     year: "numeric"
   })
-}
-
-function formatBetTypeLabel(value) {
-  if (!value || value === "all") {
-    return "All bet types"
-  }
-
-  return value
-    .split(/\s+/)
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(" ")
 }
 
 function probabilityToMoneyline(probability) {
@@ -184,18 +156,6 @@ function getEdgeTier(edge) {
     label: "Moderate edge",
     recommendation: "Worth a look"
   }
-}
-
-function getPitcherStatLine(stats) {
-  if (!stats) {
-    return "ERA N/A • FIP N/A • xERA N/A"
-  }
-
-  return [
-    `ERA ${formatMetricValue(stats.era)}`,
-    `FIP ${formatMetricValue(stats.fip)}`,
-    `xERA ${formatMetricValue(stats.xera)}`
-  ].join(" • ")
 }
 
 function formatPitcherRecord(stats) {
@@ -275,19 +235,6 @@ function getGameIdentifier(game, index = 0) {
   return game?.matchKey || game?.gameId || `${game?.homeTeam}-${game?.awayTeam}-${index}`
 }
 
-function getBallparkSummary(ballpark) {
-  if (!ballpark) {
-    return "Neutral park baseline"
-  }
-
-  return [
-    ballpark.venue || "Unknown park",
-    formatClassification(ballpark.classification),
-    `Run ${formatFactor(ballpark.runFactor)}`,
-    `HR ${formatFactor(ballpark.homeRunFactor)}`
-  ].join(" • ")
-}
-
 function getBallparkAdjustmentSummary(details) {
   if (!details) {
     return "Neutral park adjustment"
@@ -300,44 +247,12 @@ function getBallparkAdjustmentSummary(details) {
   ].join(" • ")
 }
 
-function DashboardStat({ label, value, emphasis = false, tone = "default" }) {
+function MatchupSection({ title, children }) {
   return (
-    <div className={`statCard statCard--${tone} ${emphasis ? "statCard--emphasis" : ""}`}>
-      <span className="statCard__label">{label}</span>
-      <strong className="statCard__value">{value}</strong>
-    </div>
-  )
-}
-
-function SectionBlock({ kicker, title, subtitle, children }) {
-  return (
-    <section className="contentBlock">
-      <div className="contentBlock__header">
-        <div>
-          <p className="contentBlock__kicker">{kicker}</p>
-          <h3 className="contentBlock__title">{title}</h3>
-        </div>
-        {subtitle ? <p className="contentBlock__subtitle">{subtitle}</p> : null}
-      </div>
-      {children}
-    </section>
-  )
-}
-
-function PitcherPanel({ side, team, pitcher, probability, details }) {
-  return (
-    <div className="detailCard detailCard--compact">
-      <div className="detailCard__row detailCard__row--start">
-        <div>
-          <p className="detailCard__eyebrow">{side}</p>
-          <h4 className="detailCard__title">{team}</h4>
-        </div>
-        <div className="detailCard__value">{formatPercent(probability)}</div>
-      </div>
-
-      <p className="detailCard__headline">{pitcher || "TBD"}</p>
-      <p className="detailCard__copy">{getPitcherStatLine(details?.stats)}</p>
-    </div>
+    <details className="matchupSection">
+      <summary>{title}</summary>
+      <div className="matchupSection__body">{children}</div>
+    </details>
   )
 }
 
@@ -356,10 +271,13 @@ function InfoList({ items }) {
   )
 }
 
-function StartingPitcherTable({ game }) {
+function StartingPitcherTable({ game, includeProjection = false }) {
   const away = game.pitcherModel?.away?.stats
   const home = game.pitcherModel?.home?.stats
   const rows = [
+    ...(includeProjection
+      ? [["Model win probability", formatPercent(game.awayWinProbability), formatPercent(game.homeWinProbability)]]
+      : []),
     ["W–L", formatPitcherRecord(away), formatPitcherRecord(home)],
     ["IP", formatPitcherInnings(away), formatPitcherInnings(home)],
     ...["ERA", "WHIP", "FIP", "xERA"].map((label) => {
@@ -698,142 +616,63 @@ function OffenseComparison({ awayTeam, homeTeam, awayOffense, homeOffense }) {
   )
 }
 
-function GameDetailCard({ game, edgeTier, recommendedSide, betType, index = 0 }) {
-  const awayPitcherDetails = game.pitcherModel?.away || null
-  const homePitcherDetails = game.pitcherModel?.home || null
-  const awayBullpenDetails = game.bullpenModel?.away || null
-  const homeBullpenDetails = game.bullpenModel?.home || null
-  const ballparkModel = game.ballparkModel || null
-  const awayOffenseDetails = game.offenseModel?.away || null
-  const homeOffenseDetails = game.offenseModel?.home || null
+function GameDetailCard({ game }) {
+  const edgeTier = getEdgeTier(game.edge)
   const oddsComparison = getOddsComparison(game)
   const isCompleted = game.lifecycle === "completed"
 
   return (
-    <article
-      className={`gameCard gameCard--${edgeTier.tone}`}
-      key={getGameIdentifier(game, index)}
-    >
-      <div className="gameCard__header">
-        <div>
-          <p className="gameCard__meta">{isCompleted ? `Final · ${formatGameTime(game.date)}` : formatGameTime(game.date)}</p>
-          <h2 className="gameCard__title">
-            <span>{game.awayTeam}</span>
-            <span className="vs">@</span>
-            <span>{game.homeTeam}</span>
-          </h2>
-          <p className="gameCard__submeta">{getBallparkSummary(game.ballpark)}</p>
-        </div>
-        <div className="tagRow tagRow--tight">
-          <span className="tag tag--muted">{formatBetTypeLabel(betType)}</span>
-          {isCompleted && <span className="tag tag--muted">Final</span>}
-          <span className={`tag tag--edge tag--${edgeTier.tone}`}>{formatEdgeBadge(edgeTier.label, game)}</span>
-        </div>
+    <div className="matchupDetails">
+      <div className="matchupDetails__overview">
+        <section className="matchupDetails__section" aria-label="Odds and recommendation">
+          {isCompleted && <p className="matchupDetails__meta">Historical pregame snapshot</p>}
+          <p className="matchupDetails__recommendation">
+            <span>{isCompleted ? "Pregame pick" : "Recommendation"}</span>
+            {formatEdgeBadge(edgeTier.label, game)}
+          </p>
+          <MoneylineTable game={game} />
+          {oddsComparison.bestOdds !== "N/A" && (
+            <p className="matchupDetails__meta">
+              {isCompleted ? "Last captured odds" : "Best odds"} · {oddsComparison.bestOdds} at {oddsComparison.bestSportsbook}
+            </p>
+          )}
+        </section>
+
+        <section className="matchupDetails__section" aria-label="Pitchers and win probability">
+          <StartingPitcherTable game={game} includeProjection />
+        </section>
       </div>
 
-      <div className="gameCard__body">
-        <SectionBlock
-          kicker="Matchup"
-          title="Projected winner odds"
-          subtitle="Starter snapshot"
-        >
-          <div className="stack">
-            <PitcherPanel
-              side="Away"
-              team={game.awayTeam}
-              pitcher={game.awayPitcher}
-              probability={game.awayWinProbability}
-              details={awayPitcherDetails}
-            />
+      <MatchupSection title="Lineup comparison">
+        <OffenseComparison
+          awayTeam={game.awayTeam}
+          homeTeam={game.homeTeam}
+          awayOffense={game.offenseModel?.away}
+          homeOffense={game.offenseModel?.home}
+        />
+      </MatchupSection>
 
-            <PitcherPanel
-              side="Home"
-              team={game.homeTeam}
-              pitcher={game.homePitcher}
-              probability={game.homeWinProbability}
-              details={homePitcherDetails}
-            />
-          </div>
-        </SectionBlock>
+      <MatchupSection title="Bullpen comparison">
+        <InfoList
+          items={[
+            { label: game.awayTeam, value: getBullpenSummary(game.bullpenModel?.away) },
+            { label: game.homeTeam, value: getBullpenSummary(game.bullpenModel?.home) }
+          ]}
+        />
+      </MatchupSection>
 
-        <SectionBlock
-          kicker="Offense"
-          title="Lineup comparison"
-          subtitle="Quick team strength snapshot"
-        >
-          <OffenseComparison
-            awayTeam={game.awayTeam}
-            homeTeam={game.homeTeam}
-            awayOffense={awayOffenseDetails}
-            homeOffense={homeOffenseDetails}
-          />
-        </SectionBlock>
-
-        <SectionBlock
-          kicker="Context"
-          title="Pitching and bullpen"
-          subtitle="Model inputs"
-        >
-          <div className="stack">
-            <InfoList
-              items={[
-                { label: `${game.awayTeam} starter`, value: getPitcherStatLine(awayPitcherDetails?.stats) },
-                { label: `${game.homeTeam} starter`, value: getPitcherStatLine(homePitcherDetails?.stats) }
-              ]}
-            />
-            <InfoList
-              items={[
-                { label: `${game.awayTeam} bullpen`, value: getBullpenSummary(awayBullpenDetails) },
-                { label: `${game.homeTeam} bullpen`, value: getBullpenSummary(homeBullpenDetails) }
-              ]}
-            />
-          </div>
-        </SectionBlock>
-
-        <SectionBlock
-          kicker="Environment"
-          title="Ballpark factors"
-          subtitle="Venue-adjusted offense context"
-        >
-          <div className="stack">
-            <BallparkPanel ballpark={game.ballpark} venue={game.venue} />
-            <InfoList
-              items={[
-                { label: `${game.awayTeam} park impact`, value: getBallparkAdjustmentSummary(ballparkModel?.away) },
-                { label: `${game.homeTeam} park impact`, value: getBallparkAdjustmentSummary(ballparkModel?.home) },
-                { label: "LHH factor", value: formatFactor(game.ballpark?.leftHandedHitterFactor) },
-                { label: "RHH factor", value: formatFactor(game.ballpark?.rightHandedHitterFactor) }
-              ]}
-            />
-          </div>
-        </SectionBlock>
-
-        <SectionBlock
-          kicker="Edge"
-          title="Bet summary"
-          subtitle={isCompleted ? "Historical pregame snapshot" : "Recommendation"}
-        >
-          <div className="stack">
-            <div className="detailCard detailCard--highlight">
-              <p className="detailCard__eyebrow">{isCompleted ? "Pregame pick" : "Recommended side"}</p>
-              <h4 className="detailCard__hero">{recommendedSide}</h4>
-              <p className="detailCard__copy">
-                {oddsComparison.bestSportsbook
-                  ? `${isCompleted ? "Last captured book" : "Best book"}: ${oddsComparison.bestSportsbook}`
-                  : "Sportsbook line pending"}
-              </p>
-            </div>
-
-            <MoneylineTable game={game} />
-
-            <div className="metricGrid">
-              <DashboardStat label={isCompleted ? "Last captured odds" : "Best odds"} value={oddsComparison.bestOdds} tone={edgeTier.tone} />
-              <DashboardStat label={isCompleted ? "Pregame pick" : "Recommendation"} value={game.recommendation || recommendedSide} tone={edgeTier.tone} />
-            </div>
-          </div>
-        </SectionBlock>
-      </div>
-    </article>
+      <MatchupSection title="Ballpark factors">
+        <BallparkPanel ballpark={game.ballpark} venue={game.venue} />
+        <InfoList
+          items={[
+            { label: `${game.awayTeam} park impact`, value: getBallparkAdjustmentSummary(game.ballparkModel?.away) },
+            { label: `${game.homeTeam} park impact`, value: getBallparkAdjustmentSummary(game.ballparkModel?.home) },
+            { label: "Left-handed hitter factor", value: formatFactor(game.ballpark?.leftHandedHitterFactor) },
+            { label: "Right-handed hitter factor", value: formatFactor(game.ballpark?.rightHandedHitterFactor) }
+          ]}
+        />
+      </MatchupSection>
+    </div>
   )
 }
 
@@ -901,6 +740,8 @@ export default function Home({ dashboard, isSlatePreview = false, sessionExpires
   const [viewModel, setViewModel] = useState(dashboard)
   const [isRefreshing, setIsRefreshing] = useState(false)
   const [selectedGameIdentifier, setSelectedGameIdentifier] = useState(null)
+  const matchupDialogRef = useRef(null)
+  const matchupTriggerRef = useRef(null)
 
   useEffect(() => {
     let request
@@ -1046,23 +887,18 @@ export default function Home({ dashboard, isSlatePreview = false, sessionExpires
   }, [displayedGames, selectedGameIdentifier])
 
   useEffect(() => {
-    if (!isGameModalOpen) {
-      return undefined
-    }
+    const dialog = matchupDialogRef.current
+    if (!isGameModalOpen || !dialog) return
 
-    const handleEscape = (event) => {
-      if (event.key === "Escape") {
-        setSelectedGameIdentifier(null)
-      }
-    }
-
+    const trigger = matchupTriggerRef.current
     const previousOverflow = document.body.style.overflow
+    dialog.showModal()
     document.body.style.overflow = "hidden"
-    window.addEventListener("keydown", handleEscape)
 
     return () => {
+      dialog.close()
       document.body.style.overflow = previousOverflow
-      window.removeEventListener("keydown", handleEscape)
+      if (trigger?.isConnected) trigger.focus()
     }
   }, [isGameModalOpen])
 
@@ -1132,7 +968,7 @@ export default function Home({ dashboard, isSlatePreview = false, sessionExpires
           <div className="sectionIntro">
             <div>
               <h2 className="sectionTitle">Today&apos;s Games · {headingDateDisplay}</h2>
-              <p className="sectionIntro__copy">Select a game card to open the full matchup breakdown.</p>
+              <p className="sectionIntro__copy">Select View matchup for the full breakdown.</p>
             </div>
             <div className="sectionStats">
               <span className="tag tag--muted">Today&apos;s Games {todayGamesDisplay}</span>
@@ -1152,16 +988,6 @@ export default function Home({ dashboard, isSlatePreview = false, sessionExpires
                 <article
                   className={`summaryCard summaryCard--${edgeTier.tone}`}
                   key={`top-play-${gameIdentifier}`}
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => setSelectedGameIdentifier(gameIdentifier)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter" || event.key === " ") {
-                      event.preventDefault()
-                      setSelectedGameIdentifier(gameIdentifier)
-                    }
-                  }}
-                  aria-label={`Open game details for ${game.awayTeam} at ${game.homeTeam}`}
                 >
                   <section className="summaryCard__section summaryCard__section--matchup" aria-label="Matchup">
                     <div className="summaryCard__headerBadges">
@@ -1176,6 +1002,18 @@ export default function Home({ dashboard, isSlatePreview = false, sessionExpires
                     <p className="summaryCard__time">
                       {isCompleted ? `Final · ${formatGameTimeEastern(game.date)}` : formatGameTimeEastern(game.date)}
                     </p>
+                    <button
+                      type="button"
+                      className="actionButton summaryCard__details"
+                      aria-haspopup="dialog"
+                      aria-label={`View matchup: ${game.awayTeam} at ${game.homeTeam}`}
+                      onClick={(event) => {
+                        matchupTriggerRef.current = event.currentTarget
+                        setSelectedGameIdentifier(gameIdentifier)
+                      }}
+                    >
+                      View matchup
+                    </button>
                   </section>
 
                   <div className="summaryCard__section">
@@ -1199,37 +1037,35 @@ export default function Home({ dashboard, isSlatePreview = false, sessionExpires
       )}
 
       {!error && hasDisplayedGames && isGameModalOpen && selectedGameData && (
-        <div
+        <dialog
+          ref={matchupDialogRef}
           className="gameDetailsModal"
-          role="dialog"
-          aria-modal="true"
-          aria-label={`Game details for ${selectedGameData.game.awayTeam} at ${selectedGameData.game.homeTeam}`}
-          onClick={() => setSelectedGameIdentifier(null)}
+          aria-labelledby="matchup-title"
+          onCancel={(event) => {
+            event.preventDefault()
+            setSelectedGameIdentifier(null)
+          }}
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setSelectedGameIdentifier(null)
+          }}
         >
-          <div
-            className="gameDetailsModal__panel"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <div className="gameDetailsModal__header">
-              <h3 className="gameDetailsModal__title">Game breakdown</h3>
+          <div className="gameDetailsModal__panel">
+            <header className="gameDetailsModal__header">
+              <div>
+                <h2 id="matchup-title">{selectedGameData.game.awayTeam} @ {selectedGameData.game.homeTeam}</h2>
+                <p>{formatGameTimeEastern(selectedGameData.game.date)}</p>
+              </div>
               <button
                 type="button"
-                className="gameDetailsModal__close"
+                className="actionButton actionButton--button"
                 onClick={() => setSelectedGameIdentifier(null)}
               >
                 Close
               </button>
-            </div>
-
-            <GameDetailCard
-              game={selectedGameData.game}
-              edgeTier={getEdgeTier(selectedGameData.game.edge)}
-              recommendedSide={selectedGameData.game.recommendedBet || getEdgeTier(selectedGameData.game.edge).recommendation}
-              betType={getGameBetType(selectedGameData.game)}
-              index={selectedGameData.index}
-            />
+            </header>
+            <GameDetailCard game={selectedGameData.game} />
           </div>
-        </div>
+        </dialog>
       )}
 
       <style jsx>{`
@@ -1252,7 +1088,6 @@ export default function Home({ dashboard, isSlatePreview = false, sessionExpires
         }
 
         .shellCard,
-        .gameCard,
         .emptyState,
         .notice {
           background: rgba(15, 23, 42, 0.82);
@@ -1263,12 +1098,9 @@ export default function Home({ dashboard, isSlatePreview = false, sessionExpires
         }
 
         .shellCard,
-        .gameCard,
         .emptyState,
         .notice,
-        .contentBlock,
-        .detailCard,
-        .statCard,
+        .gameDetailsModal :global(.detailCard),
         .filterControl__select,
         .tag {
           box-sizing: border-box;
@@ -1338,10 +1170,8 @@ export default function Home({ dashboard, isSlatePreview = false, sessionExpires
         }
 
         .eyebrow,
-        .contentBlock__kicker,
-        .detailCard__eyebrow,
-        .filterControl__label,
-        .statCard__label {
+        .gameDetailsModal :global(.detailCard__eyebrow),
+        .filterControl__label {
           margin: 0;
           font-size: 0.74rem;
           font-weight: 700;
@@ -1361,10 +1191,8 @@ export default function Home({ dashboard, isSlatePreview = false, sessionExpires
         .hero__summaryLine,
         .hero__copy,
         .sectionIntro__copy,
-        .contentBlock__subtitle,
-        .detailCard__copy,
+        .gameDetailsModal :global(.detailCard__copy),
         .emptyState__copy,
-        .gameCard__meta,
         .summaryCard__meta {
           color: #94a3b8;
           line-height: 1.6;
@@ -1379,7 +1207,6 @@ export default function Home({ dashboard, isSlatePreview = false, sessionExpires
         }
 
         .hero__stats,
-        .metricGrid,
         .summaryGrid,
         .filterGrid {
           display: grid;
@@ -1391,60 +1218,19 @@ export default function Home({ dashboard, isSlatePreview = false, sessionExpires
           grid-template-columns: repeat(2, minmax(0, 1fr));
         }
 
-        .statCard {
-          min-height: 92px;
-          padding: 16px;
-          border-radius: 18px;
-          background: rgba(30, 41, 59, 0.72);
-          border: 1px solid rgba(148, 163, 184, 0.14);
-          display: flex;
-          flex-direction: column;
-          justify-content: space-between;
-          gap: 8px;
-        }
-
-        .statCard__value {
-          font-size: 1rem;
-          line-height: 1.35;
-          color: #f8fafc;
-        }
-
-        .statCard--emphasis .statCard__value {
-          font-size: 1.7rem;
-          letter-spacing: -0.03em;
-        }
-
-        .statCard--success,
         .tag--success,
-        .summaryCard--success,
-        .gameCard--success {
+        .summaryCard--success {
           border-color: rgba(74, 222, 128, 0.32);
         }
 
-        .statCard--warning,
         .tag--warning,
-        .summaryCard--warning,
-        .gameCard--warning {
+        .summaryCard--warning {
           border-color: rgba(250, 204, 21, 0.3);
         }
 
-        .statCard--danger,
         .tag--danger,
-        .summaryCard--danger,
-        .gameCard--danger {
+        .summaryCard--danger {
           border-color: rgba(248, 113, 113, 0.28);
-        }
-
-        .statCard--success {
-          background: rgba(20, 83, 45, 0.28);
-        }
-
-        .statCard--warning {
-          background: rgba(113, 63, 18, 0.26);
-        }
-
-        .statCard--danger {
-          background: rgba(127, 29, 29, 0.24);
         }
 
         .notice {
@@ -1526,16 +1312,6 @@ export default function Home({ dashboard, isSlatePreview = false, sessionExpires
           outline-offset: 2px;
         }
 
-        .tagRow {
-          display: flex;
-          flex-wrap: wrap;
-          gap: 10px;
-        }
-
-        .tagRow--tight {
-          justify-content: flex-end;
-        }
-
         .tag {
           display: inline-flex;
           align-items: center;
@@ -1585,38 +1361,20 @@ export default function Home({ dashboard, isSlatePreview = false, sessionExpires
           grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 1.35fr);
           gap: 16px;
           overflow-wrap: anywhere;
+        }
+
+        .summaryCard__details {
+          align-self: flex-start;
+          margin-top: auto;
           cursor: pointer;
-          transition: transform 0.2s ease, border-color 0.2s ease, background 0.2s ease;
         }
 
-        .summaryCard:hover {
-          transform: translateY(-2px);
-          border-color: rgba(96, 165, 250, 0.55);
-          background: rgba(15, 23, 42, 0.88);
-        }
-
-        .summaryCard:focus-visible {
-          outline: 2px solid rgba(147, 197, 253, 0.9);
-          outline-offset: 2px;
-        }
-
-        .gameCard__header,
-        .detailCard__row,
-        .contentBlock__header {
-          display: flex;
-          justify-content: space-between;
-          gap: 14px;
-          align-items: flex-start;
-        }
-
-        .summaryCard__meta,
-        .gameCard__meta {
+        .summaryCard__meta {
           margin: 0;
           font-size: 0.9rem;
         }
 
-        .summaryCard__title,
-        .gameCard__title {
+        .summaryCard__title {
           margin-bottom: 0;
           display: flex;
           flex-wrap: wrap;
@@ -1626,28 +1384,14 @@ export default function Home({ dashboard, isSlatePreview = false, sessionExpires
           color: #f8fafc;
         }
 
-        .gameCard__submeta {
-          margin: 8px 0 0;
-          color: #cbd5e1;
-          font-size: 0.92rem;
-        }
-
         .summaryCard__title {
           font-size: 1.3rem;
           margin: 0;
         }
 
-        .gameCard__title {
-          font-size: 1.4rem;
-        }
-
         .vs {
           color: #60a5fa;
           font-weight: 800;
-        }
-
-        .metricGrid {
-          grid-template-columns: repeat(2, minmax(0, 1fr));
         }
 
         .summaryCard__headerBadges {
@@ -1683,201 +1427,156 @@ export default function Home({ dashboard, isSlatePreview = false, sessionExpires
         }
 
         .gameDetailsModal {
-          position: fixed;
-          inset: 0;
-          z-index: 80;
-          background: rgba(2, 6, 23, 0.82);
-          backdrop-filter: blur(6px);
-          padding: 24px;
-          display: flex;
-          justify-content: center;
-          align-items: flex-start;
-          overflow-y: auto;
+          width: min(960px, calc(100% - 24px));
+          max-height: calc(100dvh - 24px);
+          padding: 0;
+          border: 1px solid rgba(148, 163, 184, 0.28);
+          border-radius: 18px;
+          background: #0f172a;
+          color: #e5eefb;
+          overflow: auto;
         }
 
-        .gameDetailsModal__panel {
-          width: min(1320px, 100%);
-          display: grid;
-          gap: 14px;
-          margin: 0 auto;
+        .gameDetailsModal::backdrop {
+          background: rgba(2, 6, 23, 0.82);
+          backdrop-filter: blur(6px);
         }
 
         .gameDetailsModal__header {
+          position: sticky;
+          top: 0;
+          z-index: 1;
           display: flex;
+          align-items: flex-start;
           justify-content: space-between;
-          align-items: center;
+          gap: 12px;
+          padding: 16px;
+          background: #0f172a;
+          border-bottom: 1px solid rgba(148, 163, 184, 0.2);
+        }
+
+        .gameDetailsModal__header h2 {
+          margin: 0;
+          font-size: clamp(1rem, 3vw, 1.35rem);
+        }
+
+        .gameDetailsModal__header p {
+          margin: 4px 0 0;
+          color: #b0c1d8;
+        }
+
+        .gameDetailsModal__header .actionButton {
+          min-width: 0;
+        }
+
+        .gameDetailsModal :global(.matchupDetails) {
+          display: grid;
+          gap: 12px;
+          padding: 16px;
+        }
+
+        .gameDetailsModal :global(.matchupDetails__overview) {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          align-items: start;
           gap: 12px;
         }
 
-        .gameDetailsModal__title {
-          margin: 0;
-          font-size: 1rem;
-          letter-spacing: 0.08em;
-          text-transform: uppercase;
-          color: #cbd5e1;
+        .gameDetailsModal :global(.matchupDetails__section),
+        .gameDetailsModal :global(.matchupSection) {
+          min-width: 0;
+          border: 1px solid rgba(148, 163, 184, 0.2);
+          border-radius: 12px;
+          background: rgba(30, 41, 59, 0.48);
         }
 
-        .gameDetailsModal__close {
-          border: 1px solid rgba(148, 163, 184, 0.28);
-          background: rgba(15, 23, 42, 0.88);
-          color: #e2e8f0;
-          border-radius: 999px;
-          padding: 8px 12px;
-          font-size: 0.82rem;
+        .gameDetailsModal :global(.matchupDetails__section),
+        .gameDetailsModal :global(.matchupSection__body) {
+          padding: 12px;
+        }
+
+        .gameDetailsModal :global(.matchupDetails__recommendation),
+        .gameDetailsModal :global(.matchupDetails__meta) {
+          margin: 0 0 10px;
+        }
+
+        .gameDetailsModal :global(.matchupDetails__recommendation) {
+          font-weight: 700;
+        }
+
+        .gameDetailsModal :global(.matchupDetails__recommendation span) {
+          display: block;
+          margin-bottom: 4px;
+          color: #b0c1d8;
+          font-size: 0.875rem;
+        }
+
+        .gameDetailsModal :global(.matchupDetails__meta) {
+          font-size: 0.875rem;
+          color: #b0c1d8;
+        }
+
+        .gameDetailsModal :global(table + .matchupDetails__meta) {
+          margin: 10px 0 0;
+        }
+
+        .gameDetailsModal :global(.matchupSection > summary) {
+          padding: 12px;
           font-weight: 700;
           cursor: pointer;
         }
 
-        .gameDetailsModal__close:hover {
-          border-color: rgba(96, 165, 250, 0.55);
-          background: rgba(30, 41, 59, 0.96);
-        }
-
-        .gameCard {
-          padding: 24px;
-          display: flex;
-          flex-direction: column;
-          gap: 20px;
-          background: rgba(15, 23, 42, 0.8);
-        }
-
-        .gameCard--success {
-          background: linear-gradient(180deg, rgba(22, 101, 52, 0.14), rgba(15, 23, 42, 0.82) 20%);
-        }
-
-        .gameCard--warning {
-          background: linear-gradient(180deg, rgba(161, 98, 7, 0.14), rgba(15, 23, 42, 0.82) 20%);
-        }
-
-        .gameCard--danger {
-          background: linear-gradient(180deg, rgba(127, 29, 29, 0.14), rgba(15, 23, 42, 0.82) 20%);
-        }
-
-        .gameCard--loading {
-          overflow: hidden;
-          position: relative;
-        }
-
-        .gameCard--loading::after {
-          content: "";
-          position: absolute;
-          inset: 0;
-          transform: translateX(-100%);
-          background: linear-gradient(90deg, transparent, rgba(191, 219, 254, 0.08), transparent);
-          animation: shimmer 1.4s ease-in-out infinite;
-        }
-
-        .gameCard__body {
-          display: grid;
-          grid-template-columns: repeat(4, minmax(0, 1fr));
-          gap: 16px;
-        }
-
-        .contentBlock {
-          padding: 18px;
-          border-radius: 20px;
-          background: rgba(15, 23, 42, 0.54);
-          border: 1px solid rgba(148, 163, 184, 0.12);
-          display: flex;
-          flex-direction: column;
-          gap: 16px;
-        }
-
-        .contentBlock__title {
-          margin: 6px 0 0;
-          font-size: 1.05rem;
-          color: #f8fafc;
-        }
-
-        .contentBlock__subtitle {
-          margin-bottom: 0;
-          font-size: 0.88rem;
-          max-width: 180px;
-        }
-
-        .stack {
-          display: flex;
-          flex-direction: column;
-          gap: 12px;
-        }
-
-        .detailCard {
+        .gameDetailsModal :global(.detailCard) {
           padding: 16px;
           border-radius: 18px;
           background: rgba(30, 41, 59, 0.72);
           border: 1px solid rgba(148, 163, 184, 0.12);
         }
 
-        .detailCard--compact {
+        .gameDetailsModal :global(.detailCard--compact) {
           display: flex;
           flex-direction: column;
           gap: 8px;
         }
 
-        .detailCard--highlight {
-          background: linear-gradient(180deg, rgba(59, 130, 246, 0.14), rgba(30, 41, 59, 0.8));
-        }
-
-        .detailCard__row--start {
-          align-items: flex-start;
-        }
-
-        .detailCard__title,
-        .detailCard__hero,
-        .detailCard__headline {
+        .gameDetailsModal :global(.detailCard__title) {
           margin-bottom: 0;
           color: #f8fafc;
         }
 
-        .detailCard__title {
+        .gameDetailsModal :global(.detailCard__title) {
           font-size: 1.05rem;
         }
 
-        .detailCard__hero {
-          font-size: 1.3rem;
-        }
-
-        .detailCard__headline {
-          font-size: 0.98rem;
-          font-weight: 700;
-        }
-
-        .detailCard__value {
-          font-size: 1.25rem;
-          font-weight: 800;
-          color: #f8fafc;
-          white-space: nowrap;
-        }
-
-        .detailCard--comparison {
+        .gameDetailsModal :global(.detailCard--comparison) {
           display: flex;
           flex-direction: column;
           gap: 14px;
         }
 
-        .ballparkPanel {
+        .gameDetailsModal :global(.ballparkPanel) {
           gap: 16px;
         }
 
-        .ballparkPanel__header,
-        .ballparkPanel__eyebrowRow,
-        .ballparkPanel__metrics {
+        .gameDetailsModal :global(.ballparkPanel__header),
+        .gameDetailsModal :global(.ballparkPanel__eyebrowRow),
+        .gameDetailsModal :global(.ballparkPanel__metrics) {
           display: flex;
         }
 
-        .ballparkPanel__header {
+        .gameDetailsModal :global(.ballparkPanel__header) {
           justify-content: space-between;
           gap: 12px;
           align-items: flex-start;
         }
 
-        .ballparkPanel__eyebrowRow {
+        .gameDetailsModal :global(.ballparkPanel__eyebrowRow) {
           align-items: center;
           gap: 8px;
           margin-bottom: 8px;
         }
 
-        .ballparkPanel__info {
+        .gameDetailsModal :global(.ballparkPanel__info) {
           display: inline-flex;
           align-items: center;
           justify-content: center;
@@ -1890,12 +1589,12 @@ export default function Home({ dashboard, isSlatePreview = false, sessionExpires
           cursor: help;
         }
 
-        .ballparkPanel__metrics {
+        .gameDetailsModal :global(.ballparkPanel__metrics) {
           gap: 10px;
           flex-wrap: wrap;
         }
 
-        .ballparkMetric {
+        .gameDetailsModal :global(.ballparkMetric) {
           flex: 1 1 140px;
           min-width: 0;
           padding: 12px 14px;
@@ -1906,7 +1605,7 @@ export default function Home({ dashboard, isSlatePreview = false, sessionExpires
           gap: 6px;
         }
 
-        .ballparkMetric__label {
+        .gameDetailsModal :global(.ballparkMetric__label) {
           font-size: 0.76rem;
           font-weight: 700;
           letter-spacing: 0.06em;
@@ -1914,12 +1613,12 @@ export default function Home({ dashboard, isSlatePreview = false, sessionExpires
           color: #94a3b8;
         }
 
-        .ballparkMetric__value {
+        .gameDetailsModal :global(.ballparkMetric__value) {
           color: #f8fafc;
           font-size: 1rem;
         }
 
-        .parkBadge {
+        .gameDetailsModal :global(.parkBadge) {
           display: inline-flex;
           align-items: center;
           justify-content: center;
@@ -1932,68 +1631,68 @@ export default function Home({ dashboard, isSlatePreview = false, sessionExpires
           border: 1px solid transparent;
         }
 
-        .parkBadge--pitcher {
+        .gameDetailsModal :global(.parkBadge--pitcher) {
           background: rgba(20, 83, 45, 0.28);
           border-color: rgba(74, 222, 128, 0.32);
           color: #86efac;
         }
 
-        .parkBadge--neutral {
+        .gameDetailsModal :global(.parkBadge--neutral) {
           background: rgba(51, 65, 85, 0.56);
           border-color: rgba(148, 163, 184, 0.22);
           color: #e2e8f0;
         }
 
-        .parkBadge--hitter {
+        .gameDetailsModal :global(.parkBadge--hitter) {
           background: rgba(154, 52, 18, 0.32);
           border-color: rgba(251, 146, 60, 0.34);
           color: #fdba74;
         }
 
-        .comparisonTable,
-        .comparisonTable__body {
+        .gameDetailsModal :global(.comparisonTable),
+        .gameDetailsModal :global(.comparisonTable__body) {
           display: grid;
           gap: 10px;
         }
 
-        .comparisonTable__header,
-        .comparisonTable__row {
+        .gameDetailsModal :global(.comparisonTable__header),
+        .gameDetailsModal :global(.comparisonTable__row) {
           display: grid;
           grid-template-columns: minmax(120px, 1.2fr) repeat(2, minmax(0, 1fr));
           gap: 12px;
           align-items: center;
         }
 
-        .comparisonTable__header {
+        .gameDetailsModal :global(.comparisonTable__header) {
           padding-bottom: 10px;
           border-bottom: 1px solid rgba(148, 163, 184, 0.14);
         }
 
-        .comparisonTable__row {
+        .gameDetailsModal :global(.comparisonTable__row) {
           padding: 10px 0;
           border-bottom: 1px solid rgba(148, 163, 184, 0.08);
         }
 
-        .comparisonTable__row:last-child {
+        .gameDetailsModal :global(.comparisonTable__row:last-child) {
           border-bottom: 0;
           padding-bottom: 0;
         }
 
-        .comparisonTable__spacer,
-        .comparisonTable__label {
+        .gameDetailsModal :global(.comparisonTable__spacer),
+        .gameDetailsModal :global(.comparisonTable__label) {
           color: #cbd5e1;
           font-size: 0.8rem;
           line-height: 1.4;
         }
 
-        .comparisonTable__team {
+        .gameDetailsModal :global(.comparisonTable__team) {
           font-size: 0.82rem;
           font-weight: 800;
           color: #f8fafc;
           text-align: center;
         }
 
-        .comparisonTable__value {
+        .gameDetailsModal :global(.comparisonTable__value) {
           display: flex;
           flex-direction: column;
           justify-content: center;
@@ -2009,16 +1708,16 @@ export default function Home({ dashboard, isSlatePreview = false, sessionExpires
           gap: 6px;
         }
 
-        .comparisonTable__valueText {
+        .gameDetailsModal :global(.comparisonTable__valueText) {
           display: block;
         }
 
-        .comparisonTable__value--stronger {
+        .gameDetailsModal :global(.comparisonTable__value--stronger) {
           border-color: rgba(59, 130, 246, 0.55);
           box-shadow: inset 0 0 0 1px rgba(59, 130, 246, 0.18);
         }
 
-        .comparisonTable__barTrack {
+        .gameDetailsModal :global(.comparisonTable__barTrack) {
           display: block;
           width: 100%;
           height: 6px;
@@ -2027,46 +1726,46 @@ export default function Home({ dashboard, isSlatePreview = false, sessionExpires
           overflow: hidden;
         }
 
-        .comparisonTable__barFill {
+        .gameDetailsModal :global(.comparisonTable__barFill) {
           display: block;
           height: 100%;
           border-radius: inherit;
           background: rgba(148, 163, 184, 0.58);
         }
 
-        .comparisonTable__barFill--stronger {
+        .gameDetailsModal :global(.comparisonTable__barFill--stronger) {
           background: linear-gradient(90deg, #38bdf8, #3b82f6);
         }
 
-        .comparisonHighlights {
+        .gameDetailsModal :global(.comparisonHighlights) {
           display: grid;
           grid-template-columns: repeat(2, minmax(0, 1fr));
           gap: 12px;
           padding-top: 2px;
         }
 
-        .comparisonHighlights__item {
+        .gameDetailsModal :global(.comparisonHighlights__item) {
           padding-top: 12px;
           border-top: 1px solid rgba(148, 163, 184, 0.1);
         }
 
-        .detailList {
+        .gameDetailsModal :global(.detailList) {
           display: grid;
           gap: 12px;
         }
 
-        .detailList__item {
+        .gameDetailsModal :global(.detailList__item) {
           display: grid;
           gap: 6px;
         }
 
-        .detailList__label {
+        .gameDetailsModal :global(.detailList__label) {
           font-size: 0.8rem;
           font-weight: 700;
           color: #e2e8f0;
         }
 
-        .detailList__value {
+        .gameDetailsModal :global(.detailList__value) {
           color: #94a3b8;
           line-height: 1.55;
           font-size: 0.92rem;
@@ -2127,9 +1826,6 @@ export default function Home({ dashboard, isSlatePreview = false, sessionExpires
         }
 
         @media (max-width: 1080px) {
-          .gameCard__body {
-            grid-template-columns: 1fr;
-          }
 
           .hero {
             grid-template-columns: 1fr;
@@ -2149,27 +1845,19 @@ export default function Home({ dashboard, isSlatePreview = false, sessionExpires
 
         @media (max-width: 900px) {
           .sectionIntro,
-          .gameCard__header,
-          .contentBlock__header,
-          .detailCard__row,
-          .ballparkPanel__header {
+          .gameDetailsModal :global(.ballparkPanel__header) {
             flex-direction: column;
           }
 
           .hero__stats,
           .hero__kpis,
           .filterGrid,
-          .metricGrid,
-          .comparisonHighlights {
+          .gameDetailsModal :global(.comparisonHighlights) {
             grid-template-columns: 1fr;
           }
 
           .topNav {
             padding: 10px 12px;
-          }
-
-          .tagRow--tight {
-            justify-content: flex-start;
           }
 
           .summaryCard {
@@ -2191,28 +1879,23 @@ export default function Home({ dashboard, isSlatePreview = false, sessionExpires
 
           .hero,
           .boardSection,
-          .gameCard,
           .emptyState {
             padding: 20px;
           }
 
-          .gameDetailsModal {
-            padding: 12px;
+          .gameDetailsModal :global(.matchupDetails__overview) {
+            grid-template-columns: minmax(0, 1fr);
           }
 
-          .gameDetailsModal__panel {
-            gap: 10px;
-          }
-
-          .comparisonTable__header,
-          .comparisonTable__row {
+          .gameDetailsModal :global(.comparisonTable__header),
+          .gameDetailsModal :global(.comparisonTable__row) {
             grid-template-columns: minmax(92px, 1fr) repeat(2, minmax(0, 1fr));
             gap: 8px;
           }
 
-          .comparisonTable__label,
-          .comparisonTable__team,
-          .comparisonTable__value {
+          .gameDetailsModal :global(.comparisonTable__label),
+          .gameDetailsModal :global(.comparisonTable__team),
+          .gameDetailsModal :global(.comparisonTable__value) {
             font-size: 0.76rem;
           }
         }
