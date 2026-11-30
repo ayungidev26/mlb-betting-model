@@ -643,35 +643,39 @@ function GameDetailCard({ game }) {
         </section>
       </div>
 
-      <MatchupSection title="Lineup comparison">
-        <OffenseComparison
-          awayTeam={game.awayTeam}
-          homeTeam={game.homeTeam}
-          awayOffense={game.offenseModel?.away}
-          homeOffense={game.offenseModel?.home}
-        />
-      </MatchupSection>
+      <div className="matchupDetails__analysis">
+        <MatchupSection title="Lineup comparison">
+          <OffenseComparison
+            awayTeam={game.awayTeam}
+            homeTeam={game.homeTeam}
+            awayOffense={game.offenseModel?.away}
+            homeOffense={game.offenseModel?.home}
+          />
+        </MatchupSection>
 
-      <MatchupSection title="Bullpen comparison">
-        <InfoList
-          items={[
-            { label: game.awayTeam, value: getBullpenSummary(game.bullpenModel?.away) },
-            { label: game.homeTeam, value: getBullpenSummary(game.bullpenModel?.home) }
-          ]}
-        />
-      </MatchupSection>
+        <div className="matchupDetails__context">
+          <MatchupSection title="Bullpen comparison">
+            <InfoList
+              items={[
+                { label: game.awayTeam, value: getBullpenSummary(game.bullpenModel?.away) },
+                { label: game.homeTeam, value: getBullpenSummary(game.bullpenModel?.home) }
+              ]}
+            />
+          </MatchupSection>
 
-      <MatchupSection title="Ballpark factors">
-        <BallparkPanel ballpark={game.ballpark} venue={game.venue} />
-        <InfoList
-          items={[
-            { label: `${game.awayTeam} park impact`, value: getBallparkAdjustmentSummary(game.ballparkModel?.away) },
-            { label: `${game.homeTeam} park impact`, value: getBallparkAdjustmentSummary(game.ballparkModel?.home) },
-            { label: "Left-handed hitter factor", value: formatFactor(game.ballpark?.leftHandedHitterFactor) },
-            { label: "Right-handed hitter factor", value: formatFactor(game.ballpark?.rightHandedHitterFactor) }
-          ]}
-        />
-      </MatchupSection>
+          <MatchupSection title="Ballpark factors">
+            <BallparkPanel ballpark={game.ballpark} venue={game.venue} />
+            <InfoList
+              items={[
+                { label: `${game.awayTeam} park impact`, value: getBallparkAdjustmentSummary(game.ballparkModel?.away) },
+                { label: `${game.homeTeam} park impact`, value: getBallparkAdjustmentSummary(game.ballparkModel?.home) },
+                { label: "Left-handed hitter factor", value: formatFactor(game.ballpark?.leftHandedHitterFactor) },
+                { label: "Right-handed hitter factor", value: formatFactor(game.ballpark?.rightHandedHitterFactor) }
+              ]}
+            />
+          </MatchupSection>
+        </div>
+      </div>
     </div>
   )
 }
@@ -1427,7 +1431,7 @@ export default function Home({ dashboard, isSlatePreview = false, sessionExpires
         }
 
         .gameDetailsModal {
-          width: min(960px, calc(100% - 24px));
+          width: min(1120px, calc(100% - 24px));
           max-height: calc(100dvh - 24px);
           padding: 0;
           border: 1px solid rgba(148, 163, 184, 0.28);
@@ -1471,15 +1475,22 @@ export default function Home({ dashboard, isSlatePreview = false, sessionExpires
 
         .gameDetailsModal :global(.matchupDetails) {
           display: grid;
-          gap: 12px;
+          gap: 10px;
           padding: 16px;
         }
 
-        .gameDetailsModal :global(.matchupDetails__overview) {
+        .gameDetailsModal :global(.matchupDetails__overview),
+        .gameDetailsModal :global(.matchupDetails__analysis) {
           display: grid;
           grid-template-columns: repeat(2, minmax(0, 1fr));
           align-items: start;
-          gap: 12px;
+          gap: 10px;
+        }
+
+        .gameDetailsModal :global(.matchupDetails__context) {
+          min-width: 0;
+          display: grid;
+          gap: 10px;
         }
 
         .gameDetailsModal :global(.matchupDetails__section),
@@ -1532,10 +1543,8 @@ export default function Home({ dashboard, isSlatePreview = false, sessionExpires
         }
 
         .gameDetailsModal :global(.detailCard) {
-          padding: 16px;
-          border-radius: 18px;
-          background: rgba(30, 41, 59, 0.72);
-          border: 1px solid rgba(148, 163, 184, 0.12);
+          min-width: 0;
+          overflow-wrap: anywhere;
         }
 
         .gameDetailsModal :global(.detailCard--compact) {
@@ -1571,7 +1580,7 @@ export default function Home({ dashboard, isSlatePreview = false, sessionExpires
 
         .gameDetailsModal :global(.ballparkPanel__header) {
           justify-content: space-between;
-          gap: 12px;
+          gap: 10px;
           align-items: flex-start;
         }
 
@@ -1664,7 +1673,7 @@ export default function Home({ dashboard, isSlatePreview = false, sessionExpires
         .gameDetailsModal :global(.comparisonTable__row) {
           display: grid;
           grid-template-columns: minmax(120px, 1.2fr) repeat(2, minmax(0, 1fr));
-          gap: 12px;
+          gap: 10px;
           align-items: center;
         }
 
@@ -1674,7 +1683,7 @@ export default function Home({ dashboard, isSlatePreview = false, sessionExpires
         }
 
         .gameDetailsModal :global(.comparisonTable__row) {
-          padding: 10px 0;
+          padding: 4px 0;
           border-bottom: 1px solid rgba(148, 163, 184, 0.08);
         }
 
@@ -1702,9 +1711,8 @@ export default function Home({ dashboard, isSlatePreview = false, sessionExpires
           flex-direction: column;
           justify-content: center;
           align-items: stretch;
-          min-height: 40px;
-          padding: 8px 10px;
-          border-radius: 14px;
+          padding: 4px 6px;
+          border-radius: 8px;
           background: rgba(15, 23, 42, 0.72);
           border: 1px solid rgba(148, 163, 184, 0.12);
           color: #f8fafc;
@@ -1725,7 +1733,7 @@ export default function Home({ dashboard, isSlatePreview = false, sessionExpires
         .gameDetailsModal :global(.comparisonTable__barTrack) {
           display: block;
           width: 100%;
-          height: 6px;
+          height: 4px;
           border-radius: 999px;
           background: rgba(148, 163, 184, 0.22);
           overflow: hidden;
@@ -1745,23 +1753,25 @@ export default function Home({ dashboard, isSlatePreview = false, sessionExpires
         .gameDetailsModal :global(.comparisonHighlights) {
           display: grid;
           grid-template-columns: repeat(2, minmax(0, 1fr));
-          gap: 12px;
+          gap: 10px;
           padding-top: 2px;
         }
 
         .gameDetailsModal :global(.comparisonHighlights__item) {
-          padding-top: 12px;
+          padding-top: 6px;
           border-top: 1px solid rgba(148, 163, 184, 0.1);
         }
 
         .gameDetailsModal :global(.detailList) {
           display: grid;
-          gap: 12px;
+          gap: 10px;
         }
 
         .gameDetailsModal :global(.detailList__item) {
           display: grid;
-          gap: 6px;
+          grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
+          align-items: baseline;
+          gap: 8px;
         }
 
         .gameDetailsModal :global(.detailList__label) {
@@ -1849,6 +1859,10 @@ export default function Home({ dashboard, isSlatePreview = false, sessionExpires
         }
 
         @media (max-width: 900px) {
+          .gameDetailsModal :global(.matchupDetails__analysis) {
+            grid-template-columns: minmax(0, 1fr);
+          }
+
           .sectionIntro,
           .gameDetailsModal :global(.ballparkPanel__header) {
             flex-direction: column;
