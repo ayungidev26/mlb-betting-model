@@ -985,6 +985,11 @@ export default function Home({ dashboard, isSlatePreview = false, sessionExpires
         >
           Stats
         </button>
+        {!isSlatePreview && (
+          <a className="actionButton" href="/?preview=slate">
+            Test slate
+          </a>
+        )}
       </nav>
 
       {isSlatePreview && (
