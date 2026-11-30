@@ -172,10 +172,17 @@ test('buildHomePageProps carries fallback odds for pass games when no edge exist
           {
             sportsbook: 'draftkings',
             sportsbookName: 'DraftKings',
-            outcomes: {
-              'Team A': -102,
-              'Team B': -105
-            }
+            selections: [
+              { name: 'Team A', price: -102 },
+              { name: 'Team B', price: -105 }
+            ]
+          },
+          {
+            sportsbook: 'fanduel',
+            selections: [
+              { name: 'Team A', price: -110 },
+              { name: 'Team B', price: 100 }
+            ]
           }
         ]
       }
@@ -186,6 +193,10 @@ test('buildHomePageProps carries fallback odds for pass games when no edge exist
   assert.equal(result.props.games[0].bestOdds, -102)
   assert.equal(result.props.games[0].bestSportsbook, 'draftkings')
   assert.equal(result.props.games[0].bestSportsbookName, 'DraftKings')
+  assert.deepEqual(result.props.games[0].teamMoneylines, {
+    away: { draftKings: -102, fanDuel: -110 },
+    home: { draftKings: -105, fanDuel: 100 }
+  })
 })
 
 test('completed games remain visible after actionable games and do not count as current bets', () => {
